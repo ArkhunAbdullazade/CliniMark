@@ -72,7 +72,8 @@ public sealed class AdminQueryService
 
         var specialists = people.All.Where(person => person.Role == "Professional").ToList();
         var students = people.All.Where(person => person.IsStudent).ToList();
-        var nothingLeft = people.All.Where(person => person.Role is "Professional" or "Medical_Student")
+        // Registrations still waiting (or not accepted) are offered no images, so they reach nothing and have nothing left.
+        var nothingLeft = people.All.Where(person => person.Role is "Professional" or "Medical_Student" && person.HasAccess)
             .Where(person => OpenImagesFor(person, images) == 0)
             .Select(person => new PersonRef(person.Id, person.DisplayName, person.Role)).ToList();
 
@@ -96,12 +97,16 @@ public sealed class AdminQueryService
             mix.OrderByDescending(item => item.Count).Select(item => new HistogramBin(item.Key ?? "(none)", item.Count)).ToList(),
             Histogram(timings.Select(item => item.FirstDrawMs!.Value / 1000.0)),
             Histogram(timings.Select(item => item.DrawingMs!.Value / 1000.0)),
-            images.Count(image => image.EligibleFor(false) && !image.IsAnnotated && !specialists.Any(person => image.Matches(person))),
-            images.Count(image => image.EligibleFor(true) && !image.IsAnnotatedByStudent && !students.Any(person => image.Matches(person))),
+            images.Count(image => image.EligibleFor(false) && !image.IsAnnotated && !specialists.Any(person => person.HasAccess && image.Matches(person))),
+            images.Count(image => image.EligibleFor(true) && !image.IsAnnotatedByStudent && !students.Any(person => person.HasAccess && image.Matches(person))),
             nothingLeft,
             images.Count(image => !image.HasUrl),
             images.Count(image => !image.HasKeyword));
     }
+
+    /// <summary>Registrations waiting for the study team's decision: always counted afresh, for the menu badge.</summary>
+    public Task<int> CountWaitingAsync(CancellationToken cancellationToken = default) =>
+        context.Users.CountAsync(user => user.AccessStatus == ParticipantAccess.Pending, cancellationToken);
 
     /// <summary>Called after a change from the panel, so the next overview shows it at once.</summary>
     public void InvalidateOverview() => cache.Remove("admin-overview");

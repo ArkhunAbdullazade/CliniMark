@@ -173,7 +173,7 @@ public class IdentityController : Controller
             if (succeeded)
             {
                 logger.LogInformation("User created successfully and assigned role: {Role}", roleName);
-                TempData["Notice"] = "Your account is ready. Sign in with your email address and account password.";
+                TempData["Notice"] = SignupDoneNotice;
                 return RedirectToAction(nameof(Login));
             }
 
@@ -194,6 +194,32 @@ public class IdentityController : Controller
         }
     }
 
+    public const string SignupDoneNotice = "Thank you for registering. The study team will review your registration and email you as soon as you can start annotating.";
+    public const string OutsideLimit = "Choose only from the images the study team selected for you.";
+
+    // Where a participant waits until the study team approves them, or learns that their registration was not accepted.
+    [HttpGet]
+    [Authorize(Roles = "Professional,Medical_Student")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> Awaiting()
+    {
+        var user = await userManager.GetUserAsync(User);
+        if (user is null) return Challenge();
+        if (ParticipantAccess.IsApproved(user.AccessStatus)) return RedirectToRoleBasedPage();
+        return View(user);
+    }
+
+    // Signing out from the waiting page, which has no annotation script.
+    [HttpPost]
+    [Authorize]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> EndSession()
+    {
+        await identityService.SignoutAsync();
+        HttpContext.Session.Clear();
+        return RedirectToAction(nameof(Login));
+    }
+
     [HttpGet]
     [Authorize(Roles = "Professional,Medical_Student")]
     public async Task<IActionResult> Filters([FromQuery] bool completed = false)
@@ -202,6 +228,7 @@ public class IdentityController : Controller
         if (user is null) return Challenge();
         // Arriving from the end-of-series screen: the page thanks them and invites a new series.
         ViewData["SeriesCompleted"] = completed;
+        ViewData["AccessLimit"] = ImageAccessLimit.For(user);
         return View(new ImageFiltersDto
         {
             Speciality = SplitSelection(user.Speciality),
@@ -215,13 +242,20 @@ public class IdentityController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Filters(ImageFiltersDto filters)
     {
-        if (!ModelState.IsValid) return View(filters);
         var user = await userManager.GetUserAsync(User);
         if (user is null) return Challenge();
+        var limit = ImageAccessLimit.For(user);
+        ViewData["AccessLimit"] = limit;
+        if (!ModelState.IsValid) return View(filters);
 
-        var speciality = ImageFiltersDto.JoinSelection(filters.Speciality);
-        var bodyRegion = ImageFiltersDto.JoinSelection(filters.BodyRegion);
-        var modality = ImageFiltersDto.JoinSelection(filters.ImageModality);
+        // Within the study team's limit only; an empty list takes the whole limit rather than meaning "all".
+        var narrowed = limit.Narrow(ImageFiltersDto.JoinSelection(filters.Speciality), ImageFiltersDto.JoinSelection(filters.BodyRegion),
+            ImageFiltersDto.JoinSelection(filters.ImageModality));
+        if (narrowed is not var (speciality, bodyRegion, modality))
+        {
+            ModelState.AddModelError(string.Empty, OutsideLimit);
+            return View(filters);
+        }
         if (user.Speciality != speciality || user.BodyRegion != bodyRegion || user.ImageModality != modality)
         {
             await medDataRepository.ReleaseAssignmentsAsync(user.Id, User.IsInRole("Medical_Student"));
@@ -245,11 +279,13 @@ public class IdentityController : Controller
     public async Task<IActionResult> FilterAvailability([FromQuery] ImageFiltersDto filters)
     {
         if (!ModelState.IsValid) return Json(new { available = 0 });
-        var userId = userManager.GetUserId(User);
-        if (userId is null) return Unauthorized();
-        var selection = ImageSelectionFilters.Parse(ImageFiltersDto.JoinSelection(filters.Speciality),
+        var user = await userManager.GetUserAsync(User);
+        if (user is null) return Unauthorized();
+        var narrowed = ImageAccessLimit.For(user).Narrow(ImageFiltersDto.JoinSelection(filters.Speciality),
             ImageFiltersDto.JoinSelection(filters.BodyRegion), ImageFiltersDto.JoinSelection(filters.ImageModality));
-        return Json(new { available = await medDataRepository.CountAvailableAsync(selection, User.IsInRole("Medical_Student"), userId) });
+        if (narrowed is not var (speciality, bodyRegion, modality)) return Json(new { available = 0 });
+        var selection = ImageSelectionFilters.Parse(speciality, bodyRegion, modality);
+        return Json(new { available = await medDataRepository.CountAvailableAsync(selection, User.IsInRole("Medical_Student"), user.Id) });
     }
 
     // Registration:Enabled (default true). When false the study team creates every account (create-participants).

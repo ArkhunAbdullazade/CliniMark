@@ -68,6 +68,30 @@ public static class NotificationHtml
         return start >= 0 && end > start ? body[..start] + body[(end + CardTitleEnd.Length)..] : body;
     }
 
+    /// <summary>A button-like link, for the one thing a participant should do next.</summary>
+    public static string Button(string text, string url) => string.IsNullOrEmpty(url) ? ""
+        : $"<p style=\"margin:18px 0\"><a href=\"{E(url)}\" style=\"display:inline-block;padding:10px 18px;background:{Red};color:#ffffff;" +
+          $"text-decoration:none;border-radius:6px;font-weight:600\">{E(text)}</a></p>";
+
+    /// <summary>
+    /// An email to one participant: their own heading, and a footer that doesn't talk about the study team's admin panel.
+    /// On a test site it goes to the team instead, with a line saying whom it was meant for.
+    /// </summary>
+    public static (string Subject, string Html) ComposeParticipant(Notification row, string? redirectedFrom)
+    {
+        var banner = redirectedFrom == null ? ""
+            : $"<p style=\"margin:0 0 14px;padding:8px 12px;background:#fff4d6;border:1px solid #f0d28a;border-radius:6px;font-size:13px\">" +
+              $"Test site: this email was meant for {E(redirectedFrom)}. Participants never receive emails from the test site.</p>";
+        var html = "<!doctype html><html><head><meta charset=\"utf-8\"></head>" +
+            $"<body style=\"margin:0;padding:0;background:#f3f5f5\"><div style=\"max-width:640px;margin:0 auto;padding:22px 18px;background:#ffffff;" +
+            $"font-family:'Segoe UI',Helvetica,Arial,sans-serif;font-size:15px;line-height:1.5;color:{Ink}\">" +
+            $"<div style=\"font-size:20px;font-weight:700;color:{Red};margin:0 0 2px\">CliniMark</div>{banner}" +
+            $"<h1 style=\"font-size:18px;margin:0 0 14px;color:{Ink}\">{E(row.Title)}</h1>{row.Body}" +
+            $"<p style=\"color:{Muted};font-size:12px;margin:26px 0 0;border-top:1px solid {Rule};padding-top:10px\">Sent automatically by CliniMark. Please don't reply to this email.</p>" +
+            "</div></body></html>";
+        return ("CliniMark: " + row.Title, html);
+    }
+
     public static string Document(string heading, string body, NotificationOptions options)
     {
         var admin = options.Link("/Admin");

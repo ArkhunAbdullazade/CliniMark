@@ -252,3 +252,22 @@ tr.focus td { background: var(--cardinal-tint); }
   .admin-card-body { padding: .85rem 1rem 1rem; }
   .chart-box { height: 230px; }
 }
+
+/* Approving registrations (Participants/_Access): the decision card, and the count of waiting ones in the menu. */
+.admin-nav-count { margin-left: auto; min-width: 1.4rem; padding: 0 .4rem; color: #fff; background: var(--cardinal); border-radius: 999px; font-size: .75rem; font-weight: 700; line-height: 1.4rem; text-align: center; }
+.access-card.access-pending { border-left: 4px solid var(--amber); }
+.access-card.access-rejected { border-left: 4px solid var(--cardinal); }
+.access-card .admin-card-title .bi { margin-right: .3rem; }
+.access-card.access-pending .admin-card-title .bi { color: var(--amber); }
+.access-card.access-rejected .admin-card-title .bi { color: var(--cardinal); }
+.access-card.access-approved .admin-card-title .bi { color: var(--ok); }
+.access-request { margin: 0 0 .4rem; font-weight: 600; }
+.access-request .muted { font-weight: 400; }
+.access-help { margin: 0 0 .75rem; color: var(--ink-2); font-size: .92rem; }
+.access-editor > summary { margin-bottom: .6rem; color: var(--cardinal); font-weight: 600; cursor: pointer; }
+.access-editor[open] > summary { color: var(--ink); }
+.access-form .filter-availability { font-size: .95rem; }
+.access-email { margin: .75rem 0 0; }
+.access-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .9rem; }
+.access-waiting a { font-weight: 700; }
+.admin-body .access-form .image-filter-options { max-height: 21rem; }

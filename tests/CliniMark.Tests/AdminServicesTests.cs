@@ -1101,10 +1101,11 @@ public sealed class AdminServicesTests
             Repository.GetNthMedDataBySpecialityAndPositionAsync(user.Speciality,
                 student ? "medical student" : "professional", user.BodyRegion, user.ImageModality, user.Id);
 
+        // Participants who already work in the study: approved.
         private static User Person(string id, string position, string speciality) => new()
         {
             Id = id, Email = id + "@example.test", UserName = id + "@example.test", FullName = id, Position = position,
-            Speciality = speciality, BodyRegion = "chest", ImageModality = "ct"
+            Speciality = speciality, BodyRegion = "chest", ImageModality = "ct", AccessStatus = ParticipantAccess.Approved
         };
 
         public async ValueTask DisposeAsync()

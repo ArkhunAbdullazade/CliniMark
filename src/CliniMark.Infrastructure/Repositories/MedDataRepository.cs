@@ -95,11 +95,25 @@ public class MedDataRepository : IMedDataRepository
     // Shown live on the Filters page: images this person could still be given with a selection (not yet completed for
     // their role, free or already theirs, and not skipped by them).
     public Task<int> CountAvailableAsync(ImageSelectionFilters filters, bool isStudent, string userId) =>
-        !filters.HasSelection ? Task.FromResult(0)
-        : isStudent
-            ? InStudy(filters, true).CountAsync(image => !image.IsAnnotatedByStudent && (image.LockedByStudentUserId == null || image.LockedByStudentUserId == userId))
-            : InStudy(filters, false).CountAsync(image => !image.IsAnnotated && (image.LockedByUserId == null || image.LockedByUserId == userId)
-                && !context.ImageSkips.Any(skip => skip.MedDataId == image.Id && skip.UserId == userId));
+        !filters.HasSelection ? Task.FromResult(0) : Available(filters, isStudent, userId).CountAsync();
+
+    /// <summary>
+    /// The same images as <see cref="CountAvailableAsync"/>, counted per image modality, for the study team deciding
+    /// which images a new participant may annotate. Modalities are listed as the dataset writes them, largest first.
+    /// </summary>
+    public async Task<IReadOnlyList<(string Modality, int Available)>> CountAvailableByModalityAsync(ImageSelectionFilters filters, bool isStudent, string userId)
+    {
+        if (!filters.HasSelection) return [];
+        var counts = await Available(filters, isStudent, userId).GroupBy(image => image.Modality!.Trim())
+            .Select(group => new { Modality = group.Key, Count = group.Count() }).ToListAsync();
+        return counts.OrderByDescending(item => item.Count).ThenBy(item => item.Modality, StringComparer.OrdinalIgnoreCase)
+            .Select(item => (item.Modality, item.Count)).ToList();
+    }
+
+    private IQueryable<MedData> Available(ImageSelectionFilters filters, bool isStudent, string userId) => isStudent
+        ? InStudy(filters, true).Where(image => !image.IsAnnotatedByStudent && (image.LockedByStudentUserId == null || image.LockedByStudentUserId == userId))
+        : InStudy(filters, false).Where(image => !image.IsAnnotated && (image.LockedByUserId == null || image.LockedByUserId == userId)
+            && !context.ImageSkips.Any(skip => skip.MedDataId == image.Id && skip.UserId == userId));
 
     // For the end-of-series screen: images in the person's current selection that they themselves completed.
     public Task<int> CountCompletedByAsync(User user, bool isStudent)

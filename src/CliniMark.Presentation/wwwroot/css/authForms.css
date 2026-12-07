@@ -97,3 +97,15 @@ body:has(.auth-focus) main { padding-bottom: 0 !important; }
   .password-toggle { transition: none; }
   .auth-page .btn-submit, .auth-page .btn-danger { transition: none; }
 }
+
+/* Waiting for approval (Identity/Awaiting), and the study team's limit on the Filters page. */
+.awaiting-card .auth-logo { display: block; margin-bottom: 28px; }
+.awaiting-icon { margin-bottom: 12px; color: var(--cardinal); font-size: 2rem; line-height: 1; }
+.awaiting-request { margin: 0 0 24px; padding: 14px 16px; background: var(--paper); border-radius: var(--radius-control); }
+.awaiting-request h2 { margin: 0 0 8px; font-size: 1rem; font-weight: 700; }
+.awaiting-request dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0 0 8px; }
+.awaiting-request dt { color: var(--ink-2); font-weight: 600; }
+.awaiting-request dd { margin: 0; overflow-wrap: anywhere; }
+.awaiting-request .auth-hint { margin: 0; }
+.auth-page .access-limit-note { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 16px; padding: 10px 14px; color: var(--ink-2); background: var(--paper); border-radius: var(--radius-control); line-height: 1.45; }
+.auth-page .access-limit-note .bi { margin-top: 2px; color: #0f6e4c; }

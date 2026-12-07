@@ -71,4 +71,12 @@ public static class ImageFilterOptions
 
     public static readonly string[] ImageModalities =
         ["Angiography", "CT", "Endoscopy", "Fundoscopy", "Microscopy", "MRI", "Ultrasound", "X-ray"];
+
+    /// <summary>Stored values ("ct,x-ray") as the lists write them ("CT, X-ray"); <paramref name="none"/> when empty.</summary>
+    public static string Labels(string? stored, string[] options, string none = "Any")
+    {
+        var values = (stored ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return values.Length == 0 ? none : string.Join(", ", values.Select(value =>
+            options.FirstOrDefault(option => string.Equals(option, value, StringComparison.OrdinalIgnoreCase)) ?? value));
+    }
 }

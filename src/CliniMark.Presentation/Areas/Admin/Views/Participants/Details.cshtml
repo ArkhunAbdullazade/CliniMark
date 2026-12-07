@@ -19,6 +19,9 @@
     <a class="btn btn-sm btn-outline-secondary" asp-action="Index"><i class="bi bi-arrow-left"></i> All participants</a>
 }
 
+<link rel="stylesheet" href="~/css/authForms.css" asp-append-version="true" />
+<partial name="_Access" model="Model" />
+
 <div class="admin-grid admin-grid-tiles mb-3">
     <div class="admin-card stat-tile">
         <div class="stat-label"><i class="bi bi-check2-all"></i>Images completed</div>
@@ -125,3 +128,7 @@
         </section>
     </div>
 </div>
+
+@section Scripts {
+    <script src="~/js/imageFilters.js" asp-append-version="true"></script>
+}

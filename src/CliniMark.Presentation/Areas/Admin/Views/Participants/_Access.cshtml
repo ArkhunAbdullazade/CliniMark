@@ -1,0 +1,113 @@
+@model ParticipantDetail
+@using CliniMark.Core.Models
+@using CliniMark.Presentation.Dtos
+@*
+    The study team's decision on a participant (ParticipantAccess): approve with the images chosen here, reject, or
+    change the images of someone already approved. The chosen images become the participant's filters and the limit
+    they may only narrow.
+*@
+@{
+    var person = Model.Row.Person;
+    var state = person.AccessStatus;
+    var pending = state == ParticipantAccess.Pending;
+    var rejected = state == ParticipantAccess.Rejected;
+    var limited = !person.Limit.IsNone;
+    var emailsOn = ViewData["EmailsOn"] as bool? == true;
+    var decidedBy = ViewData["DecidedBy"] as string;
+    // Waiting or rejected: start from what they asked for. Approved: from their limit, or their current filters.
+    var start = new ImageFiltersDto
+    {
+        ImageModality = Split(limited && !pending && !rejected ? string.Join(",", person.Limit.Modalities) : person.ImageModality),
+        Speciality = Split(limited && !pending && !rejected ? string.Join(",", person.Limit.Specialities) : person.Speciality),
+        BodyRegion = Split(limited && !pending && !rejected ? string.Join(",", person.Limit.BodyRegions) : person.BodyRegion)
+    };
+    ViewData["CompactImageFilters"] = true;
+    ViewData["AccessLimit"] = null;
+    static string[] Split(string? value) => (value ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    string Request(string? stored, string[] options) => ImageFilterOptions.Labels(stored, options);
+}
+<section class="admin-card access-card access-@state mb-3" id="access">
+    <div class="admin-card-header">
+        <div>
+            <h2 class="admin-card-title">
+                <i class="bi @(pending ? "bi-hourglass-split" : rejected ? "bi-x-circle" : "bi-shield-check")" aria-hidden="true"></i>@(pending ? "Waiting for your approval" : rejected ? "Registration not accepted" : "Access approved")
+            </h2>
+            <p class="admin-card-note">
+                @if (pending)
+                {
+                    <text>Registered <time datetime="@AdminUi.Iso(person.CreatedAt)" data-local="datetime"></time>. Until you decide, they can sign in but see only a waiting page.</text>
+                }
+                else if (person.AccessDecidedAt is { } decided)
+                {
+                    <text>@(rejected ? "Rejected" : "Approved") <time datetime="@AdminUi.Iso(decided)" data-local="datetime"></time>@(decidedBy != null ? $" by {decidedBy}" : "").</text>
+                }
+                else
+                {
+                    <text>Their account existed before approvals began, so they were approved automatically.</text>
+                }
+            </p>
+        </div>
+    </div>
+    <div class="admin-card-body">
+        @if (pending || rejected)
+        {
+            <p class="access-request"><span class="muted">They asked for</span> @Request(person.ImageModality, ImageFilterOptions.ImageModalities) <span class="muted">·</span> @Request(person.Speciality, ImageFilterOptions.Specialities) <span class="muted">·</span> @(person.BodyRegion is { Length: > 0 } ? Request(person.BodyRegion, ImageFilterOptions.BodyRegions) : "any body region")</p>
+            <p class="access-help">Untick anything you don't want them to annotate. They will get only images within your selection, and can narrow it later but never widen it.</p>
+        }
+        else
+        {
+            <p class="access-request">
+                <span class="muted">Image access</span>
+                @if (limited)
+                {
+                    @Request(string.Join(",", person.Limit.Modalities), ImageFilterOptions.ImageModalities) <span class="muted">·</span>
+                    @(person.Limit.Specialities.Length > 0 ? Request(string.Join(",", person.Limit.Specialities), ImageFilterOptions.Specialities) : "any speciality") <span class="muted">·</span>
+                    @(person.Limit.BodyRegions.Length > 0 ? Request(string.Join(",", person.Limit.BodyRegions), ImageFilterOptions.BodyRegions) : "any body region")
+                }
+                else
+                {
+                    <text>No limit: they choose their own images.</text>
+                }
+            </p>
+        }
+        <details class="access-editor" open="@(pending || rejected)">
+            <summary>@(pending || rejected ? "Images they may annotate" : limited ? "Change their images" : "Limit their images")</summary>
+            <form method="post" asp-action="Access" asp-route-id="@person.Id" class="auth-page access-form" data-image-filter-form data-filter-tools
+                  data-availability-url="@Url.Action("Availability", new { id = person.Id })" data-availability-who="them">
+                <partial name="~/Views/Identity/_ImageFilters.cshtml" model="start" />
+                <p class="filter-availability" data-filter-availability aria-live="polite"></p>
+                @if (pending || rejected)
+                {
+                    <div class="form-check access-email">
+                        <input class="form-check-input" type="checkbox" name="email" value="true" id="access-email" checked="@emailsOn" disabled="@(!emailsOn)" />
+                        <label class="form-check-label" for="access-email">Email them about your decision</label>
+                        @if (!emailsOn) { <div class="muted small">Email is switched off on this site, so let them know yourself.</div> }
+                    </div>
+                }
+                <div class="access-actions">
+                    @if (pending || rejected)
+                    {
+                        <button type="submit" name="decision" value="approve" class="btn btn-success"
+                                data-confirm="@($"Approve {person.DisplayName}? They can start annotating at once, with only the images selected here.")" data-confirm-button="Approve">
+                            <i class="bi bi-check-lg" aria-hidden="true"></i> Approve with these images
+                        </button>
+                    }
+                    @if (pending)
+                    {
+                        <button type="submit" name="decision" value="reject" class="btn btn-outline-danger" formnovalidate
+                                data-confirm="@($"Reject {person.DisplayName}'s registration? They won't be able to annotate. You can still approve them later.")" data-confirm-button="Reject">
+                            <i class="bi bi-x-lg" aria-hidden="true"></i> Reject registration
+                        </button>
+                    }
+                    @if (!pending && !rejected)
+                    {
+                        <button type="submit" name="decision" value="images" class="btn btn-primary"
+                                data-confirm="@($"Save these images for {person.DisplayName}? They will get only images within this selection. An image they hold outside it goes back to the pool.")" data-confirm-button="Save">
+                            <i class="bi bi-save" aria-hidden="true"></i> Save image access
+                        </button>
+                    }
+                </div>
+            </form>
+        </details>
+    </div>
+</section>

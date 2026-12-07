@@ -69,7 +69,7 @@ public sealed class PostgreSqlNotificationTests
             await worker.RunOnceAsync(monday, CancellationToken.None);
             await worker.RunOnceAsync(monday.AddMinutes(1), CancellationToken.None);
 
-            Assert.Equal(["CliniMark: 2 new technical problems and comments", "CliniMark: New registration: Dr Spec (specialist)",
+            Assert.Equal(["CliniMark: 2 new technical problems and comments", "CliniMark: Approval needed: Dr Spec (specialist)",
                 "CliniMark: 1 image finished by specialists", "CliniMark: Weekly report, 2 Nov – 9 Nov 2026"], mailer.Subjects);
             await using var check = CreateContext(services);
             Assert.Equal(0, await check.Notifications.CountAsync(item => item.SentAt == null));

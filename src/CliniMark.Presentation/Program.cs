@@ -313,6 +313,8 @@ app.UseRateLimiter();
 app.UseSession();
 app.UseAuthentication();
 app.UseAuthorization();
+// New registrations wait for the study team's approval before anything else of the study opens to them.
+app.Use(ParticipantAccessGate.InvokeAsync);
 
 app.Use(async (context, next) =>
 {

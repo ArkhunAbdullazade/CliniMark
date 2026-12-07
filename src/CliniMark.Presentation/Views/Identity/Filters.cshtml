@@ -5,6 +5,7 @@
     ViewData["CompactImageFilters"] = true;
 }
 <link rel="stylesheet" href="~/css/authForms.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/lib/bootstrap-icons/font/bootstrap-icons.min.css" />
 
 <section class="auth-page auth-sheet">
     <div>
@@ -12,6 +13,10 @@
         @if (ViewData["SeriesCompleted"] as bool? == true)
         {
             <p class="series-thanks"><i class="bi bi-award" aria-hidden="true"></i> Thank you for completing your series! Choose new options below to start a new series of images.</p>
+        }
+        @if (ViewData["AccessLimit"] is CliniMark.Core.Models.ImageAccessLimit { IsNone: false })
+        {
+            <p class="access-limit-note"><i class="bi bi-shield-check" aria-hidden="true"></i> The study team has chosen which images you can annotate. You can narrow your selection within them. To annotate other images, please ask the study team.</p>
         }
         <form method="post" asp-controller="Identity" asp-action="Filters" data-image-filter-form data-filter-tools
               data-availability-url="@Url.Action("FilterAvailability", "Identity")">

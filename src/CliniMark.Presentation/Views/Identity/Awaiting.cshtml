@@ -1,0 +1,43 @@
+@model CliniMark.Core.Models.User
+@using CliniMark.Core.Models
+@using CliniMark.Presentation.Dtos
+@*
+    A participant whose registration the study team hasn't approved sees only this page (ParticipantAccessGate):
+    while it waits, and after a rejection.
+*@
+@{
+    var rejected = Model.AccessStatus == ParticipantAccess.Rejected;
+    ViewBag.Title = rejected ? "Registration not accepted" : "Waiting for approval";
+    var name = string.IsNullOrWhiteSpace(Model.FullName) ? null : Model.FullName.Trim();
+}
+<link rel="stylesheet" href="~/css/authForms.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/lib/bootstrap-icons/font/bootstrap-icons.min.css" />
+
+<section class="auth-page auth-focus">
+    <div class="auth-card awaiting-card">
+        <img class="auth-logo" src="~/images/clinimark-logo.png" asp-append-version="true" alt="CliniMark" width="184" height="40" />
+        @if (rejected)
+        {
+            <h1>Registration not accepted</h1>
+            <p class="auth-lead">Thank you for your interest in CliniMark@(name != null ? $", {name}" : ""). After reviewing your registration, the study team is unable to offer you access to the study at this time.</p>
+        }
+        else
+        {
+            <div class="awaiting-icon" aria-hidden="true"><i class="bi bi-hourglass-split"></i></div>
+            <h1>Thank you for registering@(name != null ? $", {name}" : "")</h1>
+            <p class="auth-lead">The study team is reviewing your registration. You'll receive an email at <strong>@Model.Email</strong> as soon as you can start annotating.</p>
+            <div class="awaiting-request">
+                <h2>The images you asked for</h2>
+                <dl>
+                    <dt>Image modality</dt><dd>@ImageFilterOptions.Labels(Model.ImageModality, ImageFilterOptions.ImageModalities)</dd>
+                    <dt>Speciality</dt><dd>@ImageFilterOptions.Labels(Model.Speciality, ImageFilterOptions.Specialities)</dd>
+                    <dt>Body region</dt><dd>@ImageFilterOptions.Labels(Model.BodyRegion, ImageFilterOptions.BodyRegions)</dd>
+                </dl>
+                <p class="auth-hint">The study team may adjust this selection when approving you.</p>
+            </div>
+        }
+        <form method="post" asp-controller="Identity" asp-action="EndSession" class="mb-0">
+            <button type="submit" class="btn-submit">Sign out</button>
+        </form>
+    </div>
+</section>

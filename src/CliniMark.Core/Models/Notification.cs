@@ -15,6 +15,8 @@ public class Notification
     public const string Weekly = "weekly";
     // Bookkeeping rows, never sent (for example when notifications started).
     public const string Marker = "marker";
+    // An email to one participant (their access was approved or not accepted), sent on its own to Recipient.
+    public const string Participant = "participant";
 
     public long Id { get; set; }
     public string Key { get; set; } = string.Empty;
@@ -30,4 +32,6 @@ public class Notification
     public int Attempts { get; set; }
     public DateTime? NextAttemptAt { get; set; }
     public string? LastError { get; set; }
+    // Only for Participant rows: the one address it goes to. Team emails go to Notifications:Recipients.
+    public string? Recipient { get; set; }
 }

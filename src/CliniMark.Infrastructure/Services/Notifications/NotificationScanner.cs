@@ -1,6 +1,7 @@
 using System.Globalization;
 using CliniMark.Core.Models;
 using CliniMark.Infrastructure.Data;
+using CliniMark.Infrastructure.Repositories;
 using CliniMark.Infrastructure.Services.Admin;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -21,7 +22,7 @@ public sealed class NotificationScanner(MedDataDbContext context, IOptions<Notif
     private readonly NotificationOptions settings = options.Value;
     private TimeZoneInfo? zone;
     private People? people;
-    private Dictionary<string, string>? labels;
+    private IReadOnlyDictionary<string, string>? labels;
 
     private TimeZoneInfo Zone => zone ??= StudyClock.Zone(settings.TimeZone);
     private string ZoneName => (settings.TimeZone.Split('/').LastOrDefault() ?? "").Replace('_', ' ');
@@ -59,7 +60,11 @@ public sealed class NotificationScanner(MedDataDbContext context, IOptions<Notif
         foreach (var person in participants.Where(person => missing.Contains("signup:" + person.Id)).OrderBy(person => person.CreatedAt))
         {
             var role = StudyFigures.Role(person);
+            var page = settings.Link("/Admin/Participants/Details/" + Uri.EscapeDataString(person.Id));
+            var waiting = person.IsPending;
             var body = Card($"{person.DisplayName}, {role.ToLowerInvariant()}", Fields(
+                Field.Text("Status", waiting ? "Waiting for your approval. They can't annotate until you approve them." : null),
+                waiting ? Field.Link("Decide", "Review, adjust their images, and approve or reject", page) : Field.Text("Decide", null),
                 Field.Text("Name", person.FullName),
                 Field.Text("Email", person.Email),
                 Field.Text("Role", role),
@@ -70,14 +75,24 @@ public sealed class NotificationScanner(MedDataDbContext context, IOptions<Notif
                 Field.Text("Image modality", await LabelsAsync(person.ImageModality, cancellationToken)),
                 Field.Text("Speciality", await LabelsAsync(person.Speciality, cancellationToken) ?? "Any"),
                 Field.Text("Body region", await LabelsAsync(person.BodyRegion, cancellationToken) ?? "Any"),
+                Field.Text("Images available to them", waiting ? await AvailableAsync(person, cancellationToken) : null),
                 Field.Text("Registered", person.CreatedAt is { } at ? When(at) : null),
                 Field.Text("Participant code", person.Code),
                 Field.Text("Participants now", $"{StudyFigures.Plural(participants.Count(item => !item.IsStudent), "specialist", "specialists")}, " +
                     StudyFigures.Plural(participants.Count(item => item.IsStudent), "medical student", "medical students")),
-                Field.Link("Admin panel", "Open their page", settings.Link("/Admin/Participants/Details/" + Uri.EscapeDataString(person.Id)))));
-            result.Add(Row("signup:" + person.Id, Notification.Signup, $"New registration: {person.DisplayName} ({role.ToLowerInvariant()})", body, now));
+                Field.Link("Admin panel", "Open their page", page)));
+            var title = waiting ? $"Approval needed: {person.DisplayName} ({role.ToLowerInvariant()})" : $"New registration: {person.DisplayName} ({role.ToLowerInvariant()})";
+            result.Add(Row("signup:" + person.Id, Notification.Signup, title, body, now));
         }
         return result;
+    }
+
+    // What the person's own selection would offer them now, as the Filters page counts it: "312 (CT 200, X-ray 112)".
+    private async Task<string> AvailableAsync(Person person, CancellationToken cancellationToken)
+    {
+        var byModality = await new MedDataRepository(context).CountAvailableByModalityAsync(person.Filters, person.IsStudent, person.Id);
+        var total = byModality.Sum(item => item.Available);
+        return byModality.Count == 0 ? N(total) : $"{N(total)} ({string.Join(", ", byModality.Select(item => $"{item.Modality} {N(item.Available)}"))})";
     }
 
     private async Task<List<Notification>> ProblemsAsync(DateTime since, DateTime now, CancellationToken cancellationToken)
@@ -322,17 +337,9 @@ public sealed class NotificationScanner(MedDataDbContext context, IOptions<Notif
     // Filter values are stored in lower case; show them as the dataset writes them.
     private async Task<string?> LabelsAsync(string? stored, CancellationToken cancellationToken)
     {
-        var values = (stored ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (values.Length == 0) return null;
-        if (labels == null)
-        {
-            var known = await context.MedDatas.AsNoTracking().Select(image => image.Modality).Distinct()
-                .Concat(context.MedDatas.AsNoTracking().Select(image => image.Speciality).Distinct())
-                .Concat(context.MedDatas.AsNoTracking().Select(image => image.BodyRegion).Distinct()).ToListAsync(cancellationToken);
-            labels = known.Where(value => !string.IsNullOrWhiteSpace(value)).GroupBy(value => value!.Trim().ToLowerInvariant())
-                .ToDictionary(group => group.Key, group => group.First()!.Trim());
-        }
-        return string.Join(", ", values.Select(value => labels.GetValueOrDefault(value.ToLowerInvariant(), value)));
+        if (string.IsNullOrWhiteSpace(stored)) return null;
+        labels ??= await StudyLabels.LoadAsync(context, cancellationToken);
+        return StudyLabels.Format(stored, labels);
     }
 
     private async Task<People> PeopleAsync(CancellationToken cancellationToken) => people ??= await AdminData.LoadPeopleAsync(context, cancellationToken);

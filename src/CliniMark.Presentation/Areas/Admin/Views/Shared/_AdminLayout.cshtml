@@ -1,5 +1,8 @@
+@inject AdminQueryService Queries
 @{
     var controller = ViewContext.RouteData.Values["controller"]?.ToString();
+    // Registrations waiting for a decision: a badge on Participants, and a notice on the overview.
+    var waiting = await Queries.CountWaitingAsync();
     var nav = new (string Controller, string Label, string Icon)[]
     {
         ("Dashboard", "Overview", "bi-speedometer2"),
@@ -60,6 +63,10 @@
                         <a class="admin-nav-link @(active ? "active" : "")" asp-area="Admin" asp-controller="@item.Controller" asp-action="Index"
                            aria-current="@(active ? "page" : null)">
                             <i class="bi @item.Icon" aria-hidden="true"></i><span>@item.Label</span>
+                            @if (item.Controller == "Participants" && waiting > 0)
+                            {
+                                <span class="admin-nav-count" title="@waiting waiting for your approval">@waiting<span class="visually-hidden"> waiting for your approval</span></span>
+                            }
                         </a>
                     }
                 </nav>
@@ -81,6 +88,14 @@
                 <div class="alert alert-@(messageKind) alert-dismissible fade show admin-flash" role="status">
                     <i class="bi @(messageKind == "success" ? "bi-check-circle" : "bi-exclamation-triangle") me-1" aria-hidden="true"></i>@message
                     <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+            }
+            @if (waiting > 0 && string.Equals(controller, "Dashboard", StringComparison.OrdinalIgnoreCase))
+            {
+                <div class="alert alert-warning admin-flash access-waiting" role="status">
+                    <i class="bi bi-hourglass-split me-1" aria-hidden="true"></i>
+                    @(waiting == 1 ? "1 registration is" : $"{waiting} registrations are") waiting for your approval.
+                    <a asp-area="Admin" asp-controller="Participants" asp-action="Index" asp-route-access="waiting">Review @(waiting == 1 ? "it" : "them")</a>
                 </div>
             }
             <main class="admin-content">

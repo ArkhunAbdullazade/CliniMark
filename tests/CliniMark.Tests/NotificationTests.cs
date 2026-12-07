@@ -28,8 +28,11 @@ public sealed class NotificationTests
         Assert.Equal(0, await db.Scanner().EnqueueAsync(Start.AddMinutes(7)));
         var row = await db.Context.Notifications.SingleAsync(item => item.Kind == Notification.Signup);
         Assert.Equal("signup:new", row.Key);
-        Assert.Equal("New registration: Dr Ada Lovelace (specialist)", row.Title);
-        foreach (var text in new[] { "new@example.test", "Charit&#233;", "CT, MRI", "0000-0001-2345-6789", "Specialist", "Any", "SPEC-002" })
+        // A new registration waits for the study team, so the email asks for a decision and links to it.
+        Assert.Equal("Approval needed: Dr Ada Lovelace (specialist)", row.Title);
+        foreach (var text in new[] { "new@example.test", "Charit&#233;", "CT, MRI", "0000-0001-2345-6789", "Specialist", "Any", "SPEC-002",
+                     "Waiting for your approval", "Review, adjust their images, and approve or reject", "https://clinimark.example/Admin/Participants/Details/new",
+                     "Images available to them" })
             Assert.Contains(text, row.Body);
         Assert.DoesNotContain(await db.Context.Notifications.Select(item => item.Key).ToListAsync(), key => key == "signup:before");
     }

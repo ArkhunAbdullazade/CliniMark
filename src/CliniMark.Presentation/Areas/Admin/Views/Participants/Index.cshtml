@@ -7,7 +7,7 @@
 <section class="admin-card">
     <div class="filter-toggle d-sm-none">
         <button class="btn btn-sm btn-outline-secondary w-100" type="button" data-bs-toggle="collapse" data-bs-target="#participant-filters" aria-expanded="false" aria-controls="participant-filters">
-            <i class="bi bi-funnel" aria-hidden="true"></i> Filters@(new[] { Model.Role, Model.Search }.Count(value => !string.IsNullOrWhiteSpace(value)) is var active && active > 0 ? $" ({active} on)" : "")
+            <i class="bi bi-funnel" aria-hidden="true"></i> Filters@(new[] { Model.Role, Model.Search, Model.Access }.Count(value => !string.IsNullOrWhiteSpace(value)) is var active && active > 0 ? $" ({active} on)" : "")
         </button>
     </div>
     <form class="filter-bar collapse d-sm-flex" id="participant-filters" method="get">
@@ -21,6 +21,15 @@
                 <option value="">Everyone</option>
                 <option value="specialist" selected="@(Model.Role == "specialist")">Specialists</option>
                 <option value="student" selected="@(Model.Role == "student")">Students</option>
+            </select>
+        </div>
+        <div>
+            <label class="form-label" for="access">Access</label>
+            <select class="form-select form-select-sm" id="access" name="access" data-autosubmit>
+                <option value="">Everyone</option>
+                <option value="waiting" selected="@(Model.Access == "waiting")">Waiting for approval</option>
+                <option value="approved" selected="@(Model.Access == "approved")">Approved</option>
+                <option value="rejected" selected="@(Model.Access == "rejected")">Not accepted</option>
             </select>
         </div>
         <div class="filter-actions">
@@ -58,6 +67,14 @@
                             <td>
                                 <span class="series-dot @(person.IsStudent ? "student" : "specialist") me-1 d-sm-none" title="@AdminUi.RoleLabel(person.Role)"></span><a class="fw-semibold" asp-action="Details" asp-route-id="@person.Id">@person.DisplayName</a>
                                 <div class="muted small">@person.Email</div>
+                                @if (person.IsPending)
+                                {
+                                    <a class="state state-idle" asp-action="Details" asp-route-id="@person.Id" asp-fragment="access"><i class="bi bi-hourglass-split"></i>Waiting for approval</a>
+                                }
+                                else if (person.AccessStatus == ParticipantAccess.Rejected)
+                                {
+                                    <span class="state state-stale"><i class="bi bi-x-circle"></i>Not accepted</span>
+                                }
                             </td>
                             <td class="d-none d-sm-table-cell">
                                 <span class="role-pill"><span class="series-dot @(person.IsStudent ? "student" : "specialist")"></span>@AdminUi.RoleLabel(person.Role)</span>

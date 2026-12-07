@@ -14,6 +14,9 @@ public sealed class NotificationOptions
     public string SiteUrl { get; set; } = string.Empty;
     // For example "[Test site] ", so test emails can't be mistaken for live ones.
     public string SubjectPrefix { get; set; } = string.Empty;
+    // Test sites: emails meant for a participant go to these addresses instead, marked with whom they were for.
+    // Empty (the live site) sends them to the participant.
+    public string ParticipantEmailsTo { get; set; } = string.Empty;
     public string TimeZone { get; set; } = "Europe/Berlin";
     public DayOfWeek WeeklyDay { get; set; } = DayOfWeek.Monday;
     public int WeeklyHour { get; set; } = 8;
@@ -25,6 +28,10 @@ public sealed class NotificationOptions
     public int IntervalSeconds { get; set; } = 60;
 
     public IReadOnlyList<string> RecipientList => Recipients
+        .Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Where(EmailFormat.IsValid).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+    public IReadOnlyList<string> ParticipantRedirectList => ParticipantEmailsTo
         .Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
         .Where(EmailFormat.IsValid).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 

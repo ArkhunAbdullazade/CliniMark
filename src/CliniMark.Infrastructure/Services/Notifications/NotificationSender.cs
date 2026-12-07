@@ -1,4 +1,5 @@
 using CliniMark.Core.Models;
+using CliniMark.Core.Services;
 using CliniMark.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -14,8 +15,8 @@ namespace CliniMark.Infrastructure.Services.Notifications;
 public sealed class NotificationSender(MedDataDbContext context, INotificationMailer mailer, IOptions<NotificationOptions> options,
     ILogger<NotificationSender> logger)
 {
-    // Problems first: they are the ones the study team may need to act on.
-    private static readonly string[] Order = [Notification.Problem, Notification.Signup, Notification.Milestone, Notification.Weekly];
+    // A participant waiting to hear about their access first, then problems: the ones the study team may need to act on.
+    private static readonly string[] Order = [Notification.Participant, Notification.Problem, Notification.Signup, Notification.Milestone, Notification.Weekly];
     public const int MaxItemsPerEmail = 40;
 
     public async Task<int> SendAsync(DateTime now, CancellationToken cancellationToken = default)
@@ -35,15 +36,32 @@ public sealed class NotificationSender(MedDataDbContext context, INotificationMa
             settings.MaxEmailsPerMinute - recent.Where(item => item.SentAt > now.AddMinutes(-1)).Select(item => item.BatchId).Distinct().Count());
 
         var sent = 0;
-        foreach (var kind in Order)
+        // Team emails hold every waiting row of a kind; a participant's email is theirs alone.
+        var emails = Order.SelectMany(kind => kind == Notification.Participant
+            ? waiting.Where(item => item.Kind == kind).Select(item => new List<Notification> { item })
+            : [waiting.Where(item => item.Kind == kind).Take(MaxItemsPerEmail).ToList()]).Where(batch => batch.Count > 0);
+        foreach (var batch in emails)
         {
             if (budget <= 0) break;
-            var batch = waiting.Where(item => item.Kind == kind).Take(MaxItemsPerEmail).ToList();
-            if (batch.Count == 0) continue;
-            var (subject, html) = NotificationHtml.Compose(kind, batch, settings);
+            var kind = batch[0].Kind;
+            IReadOnlyList<string> recipients = to;
+            string subject, html;
+            if (kind == Notification.Participant)
+            {
+                (recipients, subject, html) = ForParticipant(batch[0], settings);
+                if (recipients.Count == 0)
+                {
+                    // Nothing to send to, now or later: closed without an email, and the reason kept on the row.
+                    batch[0].SentAt = now;
+                    batch[0].LastError = "Not sent: the participant has no valid email address.";
+                    await context.SaveChangesAsync(CancellationToken.None);
+                    continue;
+                }
+            }
+            else (subject, html) = NotificationHtml.Compose(kind, batch, settings);
             try
             {
-                await mailer.SendAsync(to, settings.SubjectPrefix + subject, html, cancellationToken);
+                await mailer.SendAsync(recipients, settings.SubjectPrefix + subject, html, cancellationToken);
                 var batchId = Guid.NewGuid().ToString("N");
                 foreach (var item in batch) { item.SentAt = now; item.BatchId = batchId; item.NextAttemptAt = null; item.LastError = null; }
                 budget--;
@@ -62,6 +80,15 @@ public sealed class NotificationSender(MedDataDbContext context, INotificationMa
             await context.SaveChangesAsync(CancellationToken.None);
         }
         return sent;
+    }
+
+    // A test site sends a participant's email to the study team, never to the participant.
+    private static (IReadOnlyList<string> To, string Subject, string Html) ForParticipant(Notification row, NotificationOptions settings)
+    {
+        var redirect = settings.ParticipantRedirectList;
+        var (subject, html) = NotificationHtml.ComposeParticipant(row, redirect.Count > 0 ? row.Recipient ?? "(no address)" : null);
+        IReadOnlyList<string> to = redirect.Count > 0 ? redirect : EmailFormat.IsValid(row.Recipient) ? [row.Recipient!.Trim()] : [];
+        return (to, subject, html);
     }
 
     // 2, 4, 8, 16, 32, then every 60 minutes, for as long as it takes.

@@ -21,6 +21,8 @@ document.querySelectorAll('[data-image-filter-form]').forEach(form => {
   // The Filters page shows how many images the current selection would offer, so nobody chooses an empty series.
   const availability = form.querySelector('[data-filter-availability]');
   const availabilityUrl = form.dataset.availabilityUrl;
+  // The admin access form counts for the participant under review ("them"), with a split by image modality.
+  const forThem = form.dataset.availabilityWho === 'them';
   let availabilityTimer = 0, availabilityRequest = 0;
   function refreshAvailability() {
     if (!availability || !availabilityUrl) return;
@@ -32,12 +34,10 @@ document.querySelectorAll('[data-image-filter-form]').forEach(form => {
       if (!hasRequired()) { availability.textContent = ''; availability.dataset.state = ''; return; }
       try {
         const response = await fetch(`${availabilityUrl}?${params}`, {headers: {Accept: 'application/json'}, cache: 'no-store'});
-        const {available} = await response.json();
+        const {available, byModality} = await response.json();
         if (request !== availabilityRequest) return;
         availability.dataset.state = available > 0 ? 'ok' : 'none';
-        availability.textContent = available > 0
-          ? `${available} ${available === 1 ? 'image is' : 'images are'} available for you with this selection.`
-          : 'No images are available for you with this selection. Add more options to find images.';
+        availability.textContent = availabilityText(available, forThem ? byModality : null);
       } catch {
         if (request === availabilityRequest) { availability.textContent = ''; availability.dataset.state = ''; }
       }
@@ -46,6 +46,8 @@ document.querySelectorAll('[data-image-filter-form]').forEach(form => {
   groups.forEach(group => group.addEventListener('change', refreshAvailability));
   refreshAvailability();
   form.addEventListener('submit', event => {
+    // A button that doesn't use the lists (Reject on the admin access form) submits without the check.
+    if (event.submitter?.hasAttribute('formnovalidate')) return;
     tried = true;
     if (validate()) return;
     event.preventDefault();
@@ -53,6 +55,14 @@ document.querySelectorAll('[data-image-filter-form]').forEach(form => {
     first.clearSearch?.();
     options(first)[0].focus();
   });
+
+  function availabilityText(available, byModality) {
+    const who = forThem ? 'to them' : 'for you';
+    if (!(available > 0)) return `No images are available ${who} with this selection. Add more options to find images.`;
+    const split = Array.isArray(byModality) && byModality.length > 1
+      ? ` (${byModality.map(item => `${item.modality} ${item.available}`).join(', ')})` : '';
+    return `${available} ${available === 1 ? 'image is' : 'images are'} available ${who} with this selection${split}.`;
+  }
 
   // Search and Select all for one list. Search only hides options: hidden choices stay selected and are still saved,
   // and Select all acts on the options currently shown, so "search, then select all" picks exactly the matches.

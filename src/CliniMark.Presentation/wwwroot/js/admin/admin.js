@@ -35,6 +35,8 @@
     const modal = new bootstrap.Modal(modalElement);
     let pending = null, pendingSubmitter = null;
     document.addEventListener("submit", event => {
+      // A form's own check (for example the image lists on the access form) already stopped this submit.
+      if (event.defaultPrevented) return;
       const form = event.target;
       const submitter = event.submitter || null;
       // A row button can carry its own message; otherwise the form's message applies.

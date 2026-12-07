@@ -604,6 +604,10 @@ namespace CliniMark.Presentation.Migrations
                     b.Property<DateTime?>("NextAttemptAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("Recipient")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
                     b.Property<DateTime?>("SentAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -696,8 +700,31 @@ namespace CliniMark.Presentation.Migrations
                     b.Property<string>("Id")
                         .HasColumnType("text");
 
+                    b.Property<DateTime?>("AccessDecidedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("AccessDecidedBy")
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
                     b.Property<int>("AccessFailedCount")
                         .HasColumnType("integer");
+
+                    b.Property<string>("AccessStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("pending");
+
+                    b.Property<string>("AllowedBodyRegion")
+                        .HasColumnType("text");
+
+                    b.Property<string>("AllowedModality")
+                        .HasColumnType("text");
+
+                    b.Property<string>("AllowedSpeciality")
+                        .HasColumnType("text");
 
                     b.Property<string>("BodyRegion")
                         .HasColumnType("text");
@@ -774,6 +801,8 @@ namespace CliniMark.Presentation.Migrations
                         .HasColumnType("character varying(256)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AccessStatus");
 
                     b.HasIndex("NormalizedEmail")
                         .HasDatabaseName("EmailIndex");

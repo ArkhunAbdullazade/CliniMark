@@ -35,6 +35,14 @@ public sealed record Person(
     public bool IsStudent => Role == "Medical_Student";
     public string DisplayName => string.IsNullOrWhiteSpace(FullName) ? Code : FullName;
     public ImageSelectionFilters Filters => filters ??= ImageSelectionFilters.Parse(Speciality, BodyRegion, ImageModality);
+
+    // Access to the study (ParticipantAccess). Only approved participants are offered images.
+    public string AccessStatus { get; init; } = ParticipantAccess.Approved;
+    public DateTime? AccessDecidedAt { get; init; }
+    public string? AccessDecidedBy { get; init; }
+    public ImageAccessLimit Limit { get; init; } = ImageAccessLimit.Parse(null, null, null);
+    public bool HasAccess => ParticipantAccess.IsApproved(AccessStatus);
+    public bool IsPending => AccessStatus == ParticipantAccess.Pending;
 }
 
 public sealed record RoleProgress(int Eligible, int Done, int InProgress, int Open);

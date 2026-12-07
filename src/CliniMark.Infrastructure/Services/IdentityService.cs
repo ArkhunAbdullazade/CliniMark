@@ -135,7 +135,8 @@ public class IdentityService : IIdentityService
         }
 
         var temporaryPassword = NewTemporaryPassword();
-        var admin = new User { Email = email, UserName = email, FullName = "Study administrator", CreatedAt = DateTime.UtcNow };
+        var admin = new User { Email = email, UserName = email, FullName = "Study administrator", CreatedAt = DateTime.UtcNow,
+            AccessStatus = ParticipantAccess.Approved, AccessDecidedAt = DateTime.UtcNow };
         var result = await userManager.CreateAsync(admin, temporaryPassword);
         if (!result.Succeeded)
         {
@@ -161,6 +162,9 @@ public class IdentityService : IIdentityService
             return (false, null, ["An account already uses this email address; it was left unchanged."]);
         }
 
+        // The study team created this account itself, so it needs no approval.
+        user.AccessStatus = ParticipantAccess.Approved;
+        user.AccessDecidedAt = DateTime.UtcNow;
         var password = NewTemporaryPassword();
         var (succeeded, errors) = await SignupAsync(user, password, roleName);
         return succeeded ? (true, password, null) : (false, null, errors);

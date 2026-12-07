@@ -22,7 +22,7 @@ public sealed record LocksViewModel(IReadOnlyList<LockRow> Locks, TimeSpan Stale
     }
 }
 
-public sealed record ParticipantsViewModel(IReadOnlyList<ParticipantRow> Rows, int Total, string? Role, string? Search);
+public sealed record ParticipantsViewModel(IReadOnlyList<ParticipantRow> Rows, int Total, string? Role, string? Search, string? Access = null);
 
 public sealed record ParticipantTimeViewModel(ParticipantTime Data, bool LongestFirst)
 {

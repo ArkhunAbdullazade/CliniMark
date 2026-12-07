@@ -1,4 +1,5 @@
 using System.Globalization;
+using CliniMark.Core.Models;
 using CliniMark.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -19,7 +20,8 @@ internal static class AdminData
         var users = await context.Users.AsNoTracking().Select(user => new
         {
             user.Id, user.Email, user.FullName, user.Position, user.University, user.ClinicalExperience, user.OrcidId,
-            user.Speciality, user.BodyRegion, user.ImageModality, user.CreatedAt
+            user.Speciality, user.BodyRegion, user.ImageModality, user.CreatedAt,
+            user.AccessStatus, user.AccessDecidedAt, user.AccessDecidedBy, user.AllowedSpeciality, user.AllowedBodyRegion, user.AllowedModality
         }).ToListAsync(cancellationToken);
 
         // Codes follow signup order, so they stay stable between exports as new people join.
@@ -33,7 +35,13 @@ internal static class AdminData
             counters[prefix] = counters.GetValueOrDefault(prefix) + 1;
             people.Add(new Person(user.Id, user.Email, user.FullName, role, user.Position, user.University, user.ClinicalExperience,
                 user.OrcidId, user.Speciality, user.BodyRegion, user.ImageModality, user.CreatedAt,
-                $"{prefix}-{counters[prefix].ToString("000", CultureInfo.InvariantCulture)}"));
+                $"{prefix}-{counters[prefix].ToString("000", CultureInfo.InvariantCulture)}")
+            {
+                AccessStatus = user.AccessStatus,
+                AccessDecidedAt = user.AccessDecidedAt,
+                AccessDecidedBy = user.AccessDecidedBy,
+                Limit = ImageAccessLimit.Parse(user.AllowedSpeciality, user.AllowedBodyRegion, user.AllowedModality)
+            });
         }
         return new People(people);
     }

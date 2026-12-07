@@ -69,6 +69,11 @@ public class MedDataDbContext : IdentityDbContext<User, IdentityRole, string>
         modelBuilder.Entity<Notification>().HasIndex(notification => notification.SentAt);
         modelBuilder.Entity<Notification>().Property(notification => notification.Key).HasMaxLength(200);
         modelBuilder.Entity<Notification>().Property(notification => notification.Kind).HasMaxLength(20);
+        modelBuilder.Entity<Notification>().Property(notification => notification.Recipient).HasMaxLength(256);
+        // A row inserted without a status waits for approval; the migration approved every account that existed before.
+        modelBuilder.Entity<User>().Property(user => user.AccessStatus).HasMaxLength(16).HasDefaultValue(ParticipantAccess.Pending);
+        modelBuilder.Entity<User>().Property(user => user.AccessDecidedBy).HasMaxLength(450);
+        modelBuilder.Entity<User>().HasIndex(user => user.AccessStatus);
         modelBuilder.Entity<SignIn>().HasIndex(signIn => new { signIn.UserId, signIn.At });
         modelBuilder.Entity<SignIn>().HasIndex(signIn => signIn.At);
         modelBuilder.Entity<ImageTime>().HasIndex(time => time.ViewId).IsUnique();
