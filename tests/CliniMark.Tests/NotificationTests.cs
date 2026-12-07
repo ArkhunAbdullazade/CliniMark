@@ -38,6 +38,26 @@ public sealed class NotificationTests
     }
 
     [Fact]
+    public async Task ARegistrationDecidedBeforeItsEmailSaysSo()
+    {
+        await using var db = await Db.CreateAsync();
+        await db.Scanner().EnqueueAsync(Start);
+        db.AddUser("quick", "Professional", Start.AddMinutes(1), "Dr Quick").AccessStatus = ParticipantAccess.Rejected;
+        var approved = db.AddUser("made", "Professional", Start.AddMinutes(2), "Dr Made");
+        approved.AccessStatus = ParticipantAccess.Approved;
+        approved.AccessDecidedAt = Start.AddMinutes(2);
+        await db.SaveAsync();
+
+        Assert.Equal(2, await db.Scanner().EnqueueAsync(Start.AddMinutes(3)));
+
+        var rows = await db.Context.Notifications.Where(item => item.Kind == Notification.Signup).OrderBy(item => item.Key).ToListAsync();
+        Assert.Equal(["New registration: Dr Made (specialist)", "New registration: Dr Quick (specialist)"], rows.Select(row => row.Title));
+        Assert.Contains("Already approved.", rows[0].Body);
+        Assert.Contains("Already rejected on the admin panel.", rows[1].Body);
+        Assert.All(rows, row => Assert.DoesNotContain("Images available to them", row.Body));
+    }
+
+    [Fact]
     public async Task ProblemsAndCommentsAreAnnouncedAndWhatParticipantsTypedIsEscaped()
     {
         await using var db = await Db.CreateAsync();

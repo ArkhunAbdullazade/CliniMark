@@ -63,7 +63,10 @@ public sealed class NotificationScanner(MedDataDbContext context, IOptions<Notif
             var page = settings.Link("/Admin/Participants/Details/" + Uri.EscapeDataString(person.Id));
             var waiting = person.IsPending;
             var body = Card($"{person.DisplayName}, {role.ToLowerInvariant()}", Fields(
-                Field.Text("Status", waiting ? "Waiting for your approval. They can't annotate until you approve them." : null),
+                // Decided before this email went out (the panel was quicker than the next round): say so.
+                Field.Text("Status", waiting ? "Waiting for your approval. They can't annotate until you approve them."
+                    : person.AccessStatus == ParticipantAccess.Rejected ? "Already rejected on the admin panel."
+                    : person.AccessDecidedAt != null ? "Already approved." : null),
                 waiting ? Field.Link("Decide", "Review, adjust their images, and approve or reject", page) : Field.Text("Decide", null),
                 Field.Text("Name", person.FullName),
                 Field.Text("Email", person.Email),
