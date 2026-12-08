@@ -462,3 +462,17 @@ Decisions: true once every term is saved; a comment on the whole image is added 
 > no I don't like the way it is now, with two boxes appearing. It must be simple, one box where a annotator types a comment, and then click a small save button and that's it.
 
 Decisions: one box with a Save button; it holds the specialist's comment on the image (ImageComments), saved at once; comments are no longer saved per term; unsaved text is still saved before Next Image or Log Out.
+
+## 2026-12-07: new registrations wait for approval
+
+Delivered in `98bd356` and `7ec9300`.
+
+**2026-12-07 21:00 UTC**
+
+> I wanna add the following change to how our CliniMark platform operate: When a new clinician/annotator registers and selects filters, I want first to receive an email and have an option to accept or reject the clinician, also to adjust his/her filters (just as an example, not to allow to annotate X-rays but leave only CT images), namely, to decide myself what images exactly I agree to let that clinician to annotate. Obviously I wanna see how many images are available to that clinician under the filters he/she selected. If I approve and adjust filters, only then platform opens to a clinician to begin annotations. Otherwise no access to the platform. Implement this, but first on a test site, simulate this scenario
+
+**2026-12-08 02:33 UTC**
+
+> go live
+
+Decisions: students need approval too; everyone registered before keeps access with no limit; the approved images are a ceiling the person can narrow but not widen; the decision email is ticked by default for approval and rejection; a registration can be rejected only while it waits, and a rejected person can be approved later; test site first (39 browser checks passed), then live.

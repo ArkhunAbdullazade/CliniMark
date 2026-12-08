@@ -4,6 +4,18 @@ What changed in CliniMark and why, newest first. Git holds every line of every c
 
 Database changes are in `src/CliniMark.Presentation/Migrations`, and each release that changes the database has a script in `deployment/`.
 
+## 2026-12-08: new registrations wait for the study team's approval
+
+- At the study lead's request, a new sign-up (specialist or student) no longer starts annotating straight away. They can sign in, but see only a page saying the study team is reviewing their registration, with the images they asked for. Every other page sends them back there, and saves, study images and the image count are refused.
+- The team's registration email is now titled "Approval needed: …". It shows how many images the person's choice covers, split by modality (for example "710 (X-ray 578, CT 132)"), and links to their admin page. If the team has already decided by the time the email goes out, it says so.
+- The participant's admin page has an **Access** card. The team unticks any modality, speciality or body region the person shouldn't annotate, watches the count change, then chooses **Approve with these images** or **Reject registration**. "Email them about your decision" is ticked by default. A rejected person can still be approved later. For someone already approved, **Save image access** changes their images, and any image they hold outside the new choice goes back to the pool.
+- The approved choice is a ceiling. It becomes the person's filters, and their Filters page offers only those options: they can narrow it but never widen it, and the server refuses anything outside it.
+- Emails to the person: "Your access is ready" (listing their images) or "Your registration" (not accepted), sent one at a time within the email limits. A test site sends them to the study team instead, marked with whom they were meant for.
+- The Participants menu shows how many registrations are waiting, the Overview shows a notice, and the Participants page has an Access filter. The Overview's counts of people with nothing left or out of reach leave out anyone without access.
+- Everyone registered before this change keeps access, unchanged and with no limit (shown as "approved automatically"). Accounts made with `create-participants`, and admin accounts, are approved when they are created.
+
+Commits `98bd356` and `7ec9300`. Database script: `deployment/release-2026-12-07-migrations.sql` (adds columns to `AspNetUsers` and `Notifications`; no new tables, nothing is removed).
+
 ## 2026-11-26: one comment box with a Save button
 
 - The two boxes in the Comments panel ("On this term" and "On the whole image") were replaced, at the study lead's request, by one box with a small **Save** button. It's laid out like the technical-problem panel's Send now.
