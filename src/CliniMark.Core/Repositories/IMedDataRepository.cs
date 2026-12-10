@@ -16,7 +16,7 @@ public interface IMedDataRepository
     Task ReleaseAssignmentsAsync(string userId, bool isStudent);
     // alsoFor: other terms of the image that get the same outline, saved with it in one go (each its own answer).
     Task<AnnotationSaveResult> SaveProfessionalAsync(User user, AnnotatedMedData annotation, IReadOnlyList<string>? alsoFor = null);
-    Task<AnnotationSaveResult> CorrectProfessionalAsync(User user, AnnotatedMedData annotation);
+    Task<AnnotationSaveResult> CorrectProfessionalAsync(User user, AnnotatedMedData annotation, IReadOnlyList<string>? alsoFor = null);
     Task<AnnotationSaveResult> SaveImageCommentAsync(User user, int medDataId, string? text);
     Task<ImageComment?> GetImageCommentAsync(int medDataId, string userId);
     Task<AnnotationSaveResult> CompleteProfessionalAsync(int medDataId, User user);

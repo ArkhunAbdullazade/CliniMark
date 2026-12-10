@@ -1,26 +1,30 @@
 "use strict";
 
-// One outline for several terms on the specialist page (the researcher's request, 2026-12-10).
-// - "Select from existing": a button just right of the drawing tools. On hover or click it lists the terms already
-//   outlined on this image; choosing one puts that outline on the term in hand, to adjust and save as usual.
-// - "Same outline also fits": while the current term has shapes, the other unsaved terms can be ticked. They are saved
-//   with it, each as its own answer, and can still be changed one by one like any saved term.
+// One outline for several terms on the specialist page (the researcher's requests, 2026-12-10). A single green button
+// sits just right of the drawing tools and does one of two things, depending on what is on the image:
+// - Nothing drawn for the term in hand: "Same annotation as…" lists the terms already outlined on this image. Choosing
+//   one puts its outline on the term in hand, to adjust and save as usual.
+// - Shapes drawn: "Apply same annotation to…" lists the terms with no answer yet. Those ticked are saved with the term
+//   in hand when it is saved, each as its own answer that can still be changed one by one like any saved term.
+// Like the other tools, its name slides out on hover; the list opens below the name on hover or click.
 // professionalPage.js owns the terms and the saving; this file shows the choices and reports what was chosen.
 (() => {
   const DRAWN = "Save and Next Term";
+  const NAMES = {copy: "Same annotation as…", apply: "Apply same annotation to…"};
 
   // Saved terms with an outline that the term in hand could reuse, in the order of the text.
   function copyChoices(records, inHand) {
+    if (inHand < 0) return [];
     return records.map((record, index) => ({index, record}))
       .filter(item => item.index !== inHand && item.record?.pressedButton === DRAWN && !!item.record.boxCoordinates)
       .map(item => item.index);
   }
 
-  // Unsaved terms besides the current one: the same outline may fit them too.
-  function alsoChoices(records, current) {
-    if (current < 0) return [];
+  // Terms with no answer yet besides the one in hand: the same outline may fit them too.
+  function alsoChoices(records, inHand) {
+    if (inHand < 0) return [];
     return records.map((record, index) => ({index, record}))
-      .filter(item => item.index !== current && !item.record).map(item => item.index);
+      .filter(item => item.index !== inHand && !item.record).map(item => item.index);
   }
 
   function shapeCount(coordinates) {
@@ -33,14 +37,16 @@
   // "a", "a and b", "a, b and c".
   const joinNames = names => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 
-  const saveLabel = others => others > 0 ? `Save for ${others + 1} terms` : DRAWN;
+  const saveLabel = (others, plain = DRAWN) => others > 0 ? `Save for ${others + 1} terms` : plain;
 
-  function setupSharedOutlines({copyWrap, copyButton, section, list, labels, onPick, onChange}) {
-    // records: each term's saved answer or null; inHand: the term being drawn or changed (-1: none); current: the
-    // unsaved term being drawn (-1 while a saved term is open); drawn: it has shapes; enabled: shapes can change now.
-    let state = {records: labels.map(() => null), inHand: -1, current: -1, drawn: false, enabled: false};
+  // What the button offers: copying an outline onto an empty term, or applying the drawn one to other terms.
+  const modeOf = drawn => drawn ? "apply" : "copy";
+
+  function setupSharedOutlines({copyWrap, copyButton, labels, onPick, onChange}) {
+    // records: each term's saved answer or null; inHand: the term being drawn or changed (-1: none); drawn: it has
+    // shapes; enabled: shapes can change now.
+    let state = {records: labels.map(() => null), inHand: -1, drawn: false, enabled: false};
     const ticked = new Set();
-    let alsoVisible = false;
 
     const element = (tag, className, text) => {
       const node = document.createElement(tag);
@@ -49,89 +55,118 @@
       return node;
     };
 
-    // Same outline also fits: one row per term, made once and only shown or hidden, so focus stays put.
-    const rows = !list ? [] : labels.map((label, index) => {
-      const item = element("li");
-      const row = element("label", "also-term");
-      const box = element("input");
-      box.type = "checkbox";
-      row.append(box, element("span", "also-term-name", label));
-      item.append(row);
-      item.hidden = true;
-      box.addEventListener("change", () => {
-        if (box.checked) ticked.add(index); else ticked.delete(index);
-        onChange?.();
-      });
-      list.append(item);
-      return {item, box};
-    });
+    const mode = () => modeOf(state.drawn);
+    const choices = () => !state.enabled ? []
+      : mode() === "apply" ? alsoChoices(state.records, state.inHand) : copyChoices(state.records, state.inHand);
+    // Ticks count only while there are shapes to apply; they are kept while the shapes are briefly gone.
+    const tickedNow = () => state.drawn && state.inHand >= 0 ? [...ticked].sort((first, second) => first - second) : [];
 
-    function renderAlso() {
-      const unsaved = alsoChoices(state.records, state.current);
-      // A tick stays while the shapes are briefly gone, but never on a term that is saved or now in hand.
-      for (const index of [...ticked]) if (!unsaved.includes(index)) ticked.delete(index);
-      alsoVisible = !!section && state.enabled && state.drawn && unsaved.length > 0;
-      if (section) section.hidden = !alsoVisible;
-      rows.forEach((row, index) => {
-        row.item.hidden = !alsoVisible || !unsaved.includes(index);
-        row.box.checked = ticked.has(index);
-        row.box.disabled = !alsoVisible;
-      });
+    let menu = null, open = false, pinned = false, closeTimer = 0, shownKey = "";
+    let count = null;
+    const items = () => menu ? [...menu.querySelectorAll(".copy-outline-item")] : [];
+
+    function emptyNote() {
+      if (!state.enabled) return state.inHand < 0 && state.records.some(Boolean)
+        ? "Every term is saved. Select a saved term in the text to change it."
+        : "Not available right now.";
+      return mode() === "apply"
+        ? "Every other term on this image already has an answer."
+        : "No term on this image is outlined yet. Once one is, its annotation can be reused here.";
     }
 
-    // Select from existing.
-    let menu = null, open = false, pinned = false, closeTimer = 0;
-    const choices = () => state.enabled && state.inHand >= 0 ? copyChoices(state.records, state.inHand) : [];
-    const items = () => menu ? [...menu.querySelectorAll(".copy-outline-item")] : [];
+    function applyNote() {
+      const others = tickedNow().length;
+      return others ? `They are saved with ${labels[state.inHand]} when you select ${saveLabel(others)}.`
+        : `Tick every term this annotation also marks. They are saved with ${labels[state.inHand]}.`;
+    }
 
     function renderMenu() {
       if (!menu) return;
-      const available = choices();
-      const note = element("p", "copy-outline-note");
-      if (!state.enabled) note.textContent = state.inHand < 0 && state.records.some(Boolean)
-        ? "Every term is saved. To give a saved term another term's outline, select it first (in the text or in Saved terms)."
-        : "Not available right now.";
-      else if (!available.length) note.textContent = "No term on this image has an outline yet. Once you have outlined one, its outline can be reused here.";
-      else note.append("Put a saved outline on ", element("strong", "", labels[state.inHand]), ", then adjust it if needed and save as usual.");
-      const list = element("ul", "copy-outline-items");
-      list.setAttribute("role", "none");
-      for (const index of available) {
-        const item = element("li");
-        item.setAttribute("role", "none");
-        const button = element("button", "copy-outline-item");
-        button.type = "button";
-        button.setAttribute("role", "menuitem");
-        const icon = element("i", "bi bi-check-circle-fill");
-        icon.setAttribute("aria-hidden", "true");
-        const shapes = shapeCount(state.records[index].boxCoordinates);
-        button.append(icon, element("span", "copy-outline-item-name", labels[index]),
-          element("span", "copy-outline-item-meta", shapes === 1 ? "1 shape" : `${shapes} shapes`));
-        button.addEventListener("click", () => {
-          hide();
-          copyButton.focus();
-          onPick?.(index);
-        });
-        item.append(button);
-        list.append(item);
+      const available = choices(), apply = mode() === "apply";
+      // Rebuilt only when the choices change, so ticking keeps the focus where it is.
+      const key = [mode(), state.enabled, state.inHand, ...available.map(index =>
+        `${index}:${apply ? "" : shapeCount(state.records[index].boxCoordinates)}`)].join("|");
+      if (key !== shownKey) {
+        shownKey = key;
+        const list = element("ul", "copy-outline-items");
+        list.setAttribute("role", "none");
+        for (const index of available) {
+          const item = element("li");
+          item.setAttribute("role", "none");
+          const button = element("button", "copy-outline-item");
+          button.type = "button";
+          button.dataset.index = String(index);
+          const mark = element("i", apply ? "bi bi-square" : "bi bi-check-circle-fill");
+          mark.setAttribute("aria-hidden", "true");
+          button.append(mark, element("span", "copy-outline-item-name", labels[index]));
+          if (apply) button.setAttribute("role", "menuitemcheckbox");
+          else {
+            button.setAttribute("role", "menuitem");
+            const shapes = shapeCount(state.records[index].boxCoordinates);
+            button.append(element("span", "copy-outline-item-meta", shapes === 1 ? "1 shape" : `${shapes} shapes`));
+          }
+          button.addEventListener("click", () => {
+            if (mode() === "apply") {
+              if (ticked.has(index)) ticked.delete(index); else ticked.add(index);
+              onChange?.();
+              renderButton();
+              renderMenu();
+              return;
+            }
+            hide();
+            copyButton.focus();
+            onPick?.(index);
+          });
+          item.append(button);
+          list.append(item);
+        }
+        const note = element("p", "copy-outline-note");
+        menu.replaceChildren(...(available.length ? [list] : []), note);
       }
-      menu.replaceChildren(element("p", "copy-outline-title", "Select from existing"), note, ...(available.length ? [list] : []));
+      const note = menu.querySelector(".copy-outline-note");
+      note.textContent = !available.length ? emptyNote() : apply ? applyNote() : "";
+      note.hidden = !note.textContent;
+      for (const button of items()) {
+        if (button.getAttribute("role") !== "menuitemcheckbox") continue;
+        const on = ticked.has(Number(button.dataset.index));
+        button.setAttribute("aria-checked", String(on));
+        button.querySelector(".bi").className = on ? "bi bi-check-square-fill" : "bi bi-square";
+      }
     }
 
     function renderButton() {
-      copyButton?.setAttribute("aria-disabled", String(!choices().length));
+      if (!copyButton) return;
+      const name = NAMES[mode()];
+      copyButton.dataset.label = name;
+      copyButton.setAttribute("aria-label", name);
+      copyButton.dataset.mode = mode();
+      copyButton.setAttribute("aria-disabled", String(!choices().length));
+      const others = tickedNow().length;
+      if (count) {
+        count.textContent = others ? `+${others}` : "";
+        count.hidden = !others;
+      }
+      menu?.setAttribute("aria-label", name);
+    }
+
+    // The name slides out to the right like the other tools' names, or to the left where the window ends first.
+    function place() {
+      const name = parseFloat(getComputedStyle(copyButton, "::after").width) || 260;
+      const left = copyButton.getBoundingClientRect().left;
+      copyWrap.classList.toggle("extend-left", left + name > window.innerWidth - 6 && left - name + copyButton.offsetWidth > 6);
+      if (menu) menu.style.minWidth = `${Math.round(name)}px`;
     }
 
     function show(pin) {
       if (!menu) return;
       clearTimeout(closeTimer);
       pinned = pinned || pin;
+      renderButton();
+      place();
       renderMenu();
       menu.hidden = false;
       open = true;
       copyButton.setAttribute("aria-expanded", "true");
-      // Opens towards the image when the window ends first.
-      menu.classList.remove("align-end");
-      if (menu.getBoundingClientRect().right > window.innerWidth - 6) menu.classList.add("align-end");
     }
 
     function hide() {
@@ -148,11 +183,14 @@
     }
 
     if (copyWrap && copyButton) {
+      count = element("span", "copy-outline-count");
+      count.hidden = true;
+      count.setAttribute("aria-hidden", "true");
+      copyButton.append(count);
       menu = element("div", "copy-outline-menu");
       menu.id = "copy-outline-menu";
       menu.hidden = true;
       menu.setAttribute("role", "menu");
-      menu.setAttribute("aria-label", "Select from existing");
       copyButton.setAttribute("aria-controls", menu.id);
       copyWrap.append(menu);
       copyWrap.addEventListener("mouseenter", () => show(false));
@@ -184,29 +222,33 @@
       });
       // A click anywhere else closes it.
       document.addEventListener("pointerdown", event => { if (open && !copyWrap.contains(event.target)) hide(); }, true);
+      renderButton();
     }
 
     return {
       update(next) {
+        const before = mode();
         state = {...state, ...next};
-        renderAlso();
+        // A tick never stays on a term that now has an answer or is the one in hand.
+        for (const index of [...ticked]) if (index === state.inHand || state.records[index]) ticked.delete(index);
         renderButton();
-        if (open) renderMenu();
+        if (!open) return;
+        // Drawing the first shape or removing the last one turns the list into the other one.
+        if (before !== mode()) place();
+        renderMenu();
       },
-      // The ticked terms (indexes, in the order of the text) while the list is shown.
-      alsoFor: () => alsoVisible ? [...ticked].sort((first, second) => first - second) : [],
-      isTicked: index => alsoVisible && ticked.has(index),
-      // Whether other unsaved terms exist, so the outline could be ticked for them once drawn.
-      othersOpen: () => alsoChoices(state.records, state.current).length > 0,
+      // The ticked terms (indexes, in the order of the text) while there are shapes to apply.
+      alsoFor: tickedNow,
+      isTicked: index => tickedNow().includes(index),
       clear() {
         ticked.clear();
         hide();
-        renderAlso();
+        renderButton();
       },
       close: hide
     };
   }
 
-  window.SharedOutlines = {copyChoices, alsoChoices, shapeCount, joinNames, saveLabel};
+  window.SharedOutlines = {copyChoices, alsoChoices, shapeCount, joinNames, saveLabel, modeOf, NAMES};
   window.setupSharedOutlines = setupSharedOutlines;
 })();

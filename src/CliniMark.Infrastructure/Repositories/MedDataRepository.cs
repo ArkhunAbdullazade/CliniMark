@@ -140,11 +140,8 @@ public class MedDataRepository : IMedDataRepository
     public async Task<AnnotationSaveResult> SaveProfessionalAsync(User user, AnnotatedMedData annotation, IReadOnlyList<string>? alsoFor = null)
     {
         if (CheckAnswer(user, annotation, out var keyword) is { } invalid) return invalid;
-        var others = (alsoFor ?? []).Select(term => term?.Trim() ?? "").ToList();
-        if (others.Count > 0 && annotation.PressedButton != "Save and Next Term")
-            return Failure("Only an outline can be saved for several terms.");
-        if (others.Any(term => term.Length == 0 || term == keyword) || others.Distinct().Count() != others.Count)
-            return Failure("Choose each other term once, and not the term being saved.");
+        var (others, refused) = OtherTerms(annotation, keyword, alsoFor);
+        if (refused != null) return refused;
 
         await using var transaction = await BeginWorkflowAsync();
         var source = await context.MedDatas.FindAsync(annotation.MedDataId);
@@ -171,11 +168,8 @@ public class MedDataRepository : IMedDataRepository
                 return new(true);
             return Failure("This term already has a saved response. Reload to see the saved work; it was not overwritten.", true);
         }
-        var answeredOthers = others.Count == 0 ? [] : await context.AnnotatedMedDatas.AsNoTracking()
-            .Where(item => item.MedDataId == source.Id && item.Email == user.Email && others.Contains(item.ExtractedKeyword!))
-            .Select(item => item.ExtractedKeyword).Distinct().ToListAsync();
-        if (answeredOthers.Count > 0)
-            return Failure($"{answeredOthers[0]} already has a saved answer, so nothing was saved. Reload to see your saved work.", true);
+        if (await FirstAnsweredAsync(source.Id, user.Email!, others) is { } taken)
+            return Failure($"{taken} already has a saved answer, so nothing was saved. Reload to see your saved work.", true);
 
         if (annotation.PressedButton == "Save and Next Term" &&
             !await DimensionsAgreeAsync(source.Id, [annotation.BoxCoordinates!]))
@@ -186,17 +180,7 @@ public class MedDataRepository : IMedDataRepository
         annotation.CreatedAt = now;
         CopySourceAndResearcher(source, user, annotation);
         await context.AnnotatedMedDatas.AddAsync(annotation);
-        foreach (var term in others)
-        {
-            var copy = new AnnotatedMedData
-            {
-                MedDataId = source.Id, ExtractedKeyword = term, PressedButton = annotation.PressedButton,
-                BoxCoordinates = annotation.BoxCoordinates, PixelMask = annotation.PixelMask, Comment = "", TechnicalProblem = "",
-                Timestamps = "(0,0)", OutlineCopiedFrom = keyword, CreatedAt = now
-            };
-            CopySourceAndResearcher(source, user, copy);
-            await context.AnnotatedMedDatas.AddAsync(copy);
-        }
+        await AddCopiesAsync(source, user, annotation, keyword, others, now);
         await context.SaveChangesAsync();
         source.KeywordStates = await BuildKeywordStatesAsync(source.Id, user.Email);
         await context.SaveChangesAsync();
@@ -208,51 +192,110 @@ public class MedDataRepository : IMedDataRepository
     /// Changes a term the specialist already answered on this image, while it is still theirs (before Next Image). The
     /// answer row takes the new response, shapes and comment, so every count and export uses the corrected answer, and
     /// the version it replaces is kept in AnswerRevisions. The term's timings, save time and technical note stay as
-    /// first saved. Sending the same change again (a retry) changes nothing.
+    /// first saved. Sending the same change again (a retry) changes nothing. With <paramref name="alsoFor"/> (an outline
+    /// only), the outline is also saved for those unanswered terms, as in <see cref="SaveProfessionalAsync"/>, even when the
+    /// term itself is left as it was.
     /// </summary>
-    public async Task<AnnotationSaveResult> CorrectProfessionalAsync(User user, AnnotatedMedData annotation)
+    public async Task<AnnotationSaveResult> CorrectProfessionalAsync(User user, AnnotatedMedData annotation, IReadOnlyList<string>? alsoFor = null)
     {
         if (CheckAnswer(user, annotation, out var keyword) is { } invalid) return invalid;
+        var (others, refused) = OtherTerms(annotation, keyword, alsoFor);
+        if (refused != null) return refused;
 
         await using var transaction = await BeginWorkflowAsync();
         var source = await context.MedDatas.FindAsync(annotation.MedDataId);
         if (source == null || !UserFilters(user).Matches(source))
             return Failure("This image does not match your selected filters.", true);
         var keywords = await KeywordListAsync(source.Id);
-        if (!keywords.Contains(keyword) || (annotation.OutlineCopiedFrom is { } from && !keywords.Contains(from)))
+        if (!keywords.Contains(keyword) || others.Any(term => !keywords.Contains(term))
+            || (annotation.OutlineCopiedFrom is { } from && !keywords.Contains(from)))
             return Failure("This term does not belong to the selected image.");
         var answer = await context.AnnotatedMedDatas.Where(item => item.MedDataId == source.Id
                 && item.Email == user.Email && item.ExtractedKeyword == keyword)
             .OrderByDescending(item => item.Id).FirstOrDefaultAsync();
-        if (answer != null && SameCorrection(answer, annotation))
+        var unchanged = answer != null && SameCorrection(answer, annotation);
+        if (unchanged && await CopiesInPlaceAsync(source.Id, user.Email!, annotation, others))
             return new(true);
         if (source.IsAnnotated || source.LockedByUserId != user.Id)
             return Failure(NoLongerAssigned, true);
         if (answer == null)
             return Failure("This term has no saved answer to change. Reload the page to see your saved work.", true);
+        if (await FirstAnsweredAsync(source.Id, user.Email!, others) is { } taken)
+            return Failure($"{taken} already has a saved answer, so nothing was saved. Reload to see your saved work.", true);
         if (annotation.PressedButton == "Save and Next Term" &&
             !await DimensionsAgreeAsync(source.Id, [annotation.BoxCoordinates!]))
             return Failure("The image dimensions differ from earlier annotations. Stop and ask the research administrator to check the source image.", true);
 
         var now = DateTime.UtcNow;
-        var lastChange = await context.AnswerRevisions.Where(revision => revision.AnswerId == answer.Id)
-            .MaxAsync(revision => (DateTime?)revision.RevisedAt);
-        context.AnswerRevisions.Add(new AnswerRevision
+        if (!unchanged)
         {
-            AnswerId = answer.Id, MedDataId = source.Id, UserId = user.Id, ExtractedKeyword = answer.ExtractedKeyword,
-            PressedButton = answer.PressedButton, BoxCoordinates = answer.BoxCoordinates, Comment = answer.Comment,
-            OutlineCopiedFrom = answer.OutlineCopiedFrom, SavedAt = lastChange ?? answer.CreatedAt, RevisedAt = now
-        });
-        answer.PressedButton = annotation.PressedButton;
-        answer.BoxCoordinates = annotation.PressedButton == "Save and Next Term" ? annotation.BoxCoordinates : "";
-        answer.PixelMask = annotation.PixelMask;
-        answer.Comment = annotation.Comment ?? "";
-        answer.OutlineCopiedFrom = annotation.OutlineCopiedFrom;
+            var lastChange = await context.AnswerRevisions.Where(revision => revision.AnswerId == answer.Id)
+                .MaxAsync(revision => (DateTime?)revision.RevisedAt);
+            context.AnswerRevisions.Add(new AnswerRevision
+            {
+                AnswerId = answer.Id, MedDataId = source.Id, UserId = user.Id, ExtractedKeyword = answer.ExtractedKeyword,
+                PressedButton = answer.PressedButton, BoxCoordinates = answer.BoxCoordinates, Comment = answer.Comment,
+                OutlineCopiedFrom = answer.OutlineCopiedFrom, SavedAt = lastChange ?? answer.CreatedAt, RevisedAt = now
+            });
+            answer.PressedButton = annotation.PressedButton;
+            answer.BoxCoordinates = annotation.PressedButton == "Save and Next Term" ? annotation.BoxCoordinates : "";
+            answer.PixelMask = annotation.PixelMask;
+            answer.Comment = annotation.Comment ?? "";
+            answer.OutlineCopiedFrom = annotation.OutlineCopiedFrom;
+        }
+        await AddCopiesAsync(source, user, annotation, keyword, others, now);
         await context.SaveChangesAsync();
         source.KeywordStates = await BuildKeywordStatesAsync(source.Id, user.Email);
         await context.SaveChangesAsync();
         await transaction.CommitAsync();
         return new(true);
+    }
+
+    // The other terms an outline is also saved for: trimmed, each once, never the term itself, and only with an outline.
+    private static (List<string> Others, AnnotationSaveResult? Refused) OtherTerms(AnnotatedMedData annotation, string keyword,
+        IReadOnlyList<string>? alsoFor)
+    {
+        var others = (alsoFor ?? []).Select(term => term?.Trim() ?? "").ToList();
+        if (others.Count > 0 && annotation.PressedButton != "Save and Next Term")
+            return (others, Failure("Only an outline can be saved for several terms."));
+        if (others.Any(term => term.Length == 0 || term == keyword) || others.Distinct().Count() != others.Count)
+            return (others, Failure("Choose each other term once, and not the term being saved."));
+        return (others, null);
+    }
+
+    // The first of these terms that already has an answer from this specialist on the image, if any.
+    private async Task<string?> FirstAnsweredAsync(int medDataId, string email, List<string> terms) => terms.Count == 0 ? null
+        : await context.AnnotatedMedDatas.AsNoTracking()
+            .Where(item => item.MedDataId == medDataId && item.Email == email && terms.Contains(item.ExtractedKeyword!))
+            .OrderBy(item => item.Id).Select(item => item.ExtractedKeyword).FirstOrDefaultAsync();
+
+    // A retry of a save for several terms: every other term already holds this outline.
+    private async Task<bool> CopiesInPlaceAsync(int medDataId, string email, AnnotatedMedData annotation, List<string> terms)
+    {
+        if (terms.Count == 0) return true;
+        var saved = await context.AnnotatedMedDatas.AsNoTracking()
+            .Where(item => item.MedDataId == medDataId && item.Email == email && terms.Contains(item.ExtractedKeyword!))
+            .Select(item => new { item.ExtractedKeyword, item.PressedButton, item.BoxCoordinates }).ToListAsync();
+        return terms.All(term => saved.Any(item => item.ExtractedKeyword == term
+            && item.PressedButton == annotation.PressedButton && item.BoxCoordinates == annotation.BoxCoordinates));
+    }
+
+    // The same outline saved for other terms: each its own answer, with no timings, comment or problem report, and
+    // OutlineCopiedFrom naming the term it was saved with.
+    private async Task AddCopiesAsync(MedData source, User user, AnnotatedMedData annotation, string keyword,
+        IEnumerable<string> terms, DateTime now)
+    {
+        foreach (var term in terms)
+        {
+            var copy = new AnnotatedMedData
+            {
+                MedDataId = source.Id, ExtractedKeyword = term, PressedButton = annotation.PressedButton,
+                BoxCoordinates = annotation.BoxCoordinates, PixelMask = annotation.PixelMask, Comment = "", TechnicalProblem = "",
+                Timestamps = "(0,0)", OutlineCopiedFrom = keyword, CreatedAt = now
+            };
+            CopySourceAndResearcher(source, user, copy);
+            await context.AnnotatedMedDatas.AddAsync(copy);
+        }
     }
 
     // The checks every term answer passes, new or changed. A drawn answer gets its pixel mask here, before the workflow

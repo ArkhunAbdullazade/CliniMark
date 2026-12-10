@@ -882,6 +882,59 @@ public sealed class AdminServicesTests
         Assert.EndsWith(",OutlineCopiedFrom", files["answer_revisions.csv"].Split("\r\n")[0]);
     }
 
+    [Fact]
+    public async Task ASavedOutlineOpenToChangeCanBeAppliedToUnansweredTerms()
+    {
+        await using var db = await AdminDatabase.CreateAsync();
+        db.Context.MedDataKeywords.AddRange(new MedDataKeyword { MedDataId = 1, Keyword = "mass" }, new MedDataKeyword { MedDataId = 1, Keyword = "cyst" });
+        await db.Context.SaveChangesAsync();
+        await db.AssignAsync(db.First);
+        Assert.True((await db.Repository.SaveProfessionalAsync(db.First, Answer("lesion"))).Success);
+        AnnotatedMedData? Row(string term) => db.Context.AnnotatedMedDatas.AsNoTracking().SingleOrDefault(row => row.MedDataId == 1 && row.ExtractedKeyword == term);
+        async Task<int> Revisions() => await db.Context.AnswerRevisions.CountAsync();
+
+        // lesion left as it was: mass takes its outline, and lesion gets no new version.
+        Assert.True((await db.Repository.CorrectProfessionalAsync(db.First, Answer("lesion"), ["mass"])).Success);
+        Assert.Equal("lesion", Row("mass")!.OutlineCopiedFrom);
+        Assert.Equal(Coordinates, Row("mass")!.BoxCoordinates);
+        Assert.Equal("(0,0)", Row("mass")!.Timestamps);
+        Assert.Equal(0, await Revisions());
+        // A retry of the same request changes nothing.
+        Assert.True((await db.Repository.CorrectProfessionalAsync(db.First, Answer("lesion"), ["mass"])).Success);
+        Assert.Equal(2, await db.Context.AnnotatedMedDatas.CountAsync(row => row.MedDataId == 1));
+
+        // lesion redrawn and applied to cyst: both take the new outline in one go, and lesion's old version is kept.
+        var redrawn = Answer("lesion");
+        redrawn.BoxCoordinates = Coordinates.Replace("[100,80],[10,80]", "[100,90],[10,90]");
+        Assert.True((await db.Repository.CorrectProfessionalAsync(db.First, redrawn, ["cyst"])).Success);
+        Assert.Equal(redrawn.BoxCoordinates, Row("lesion")!.BoxCoordinates);
+        Assert.Equal(redrawn.BoxCoordinates, Row("cyst")!.BoxCoordinates);
+        Assert.Equal("lesion", Row("cyst")!.OutlineCopiedFrom);
+        Assert.Equal(1, await Revisions());
+
+        // A term that already has an answer stops the whole change, and lesion stays as it was.
+        var again = Answer("lesion");
+        again.BoxCoordinates = Coordinates;
+        var refused = await db.Repository.CorrectProfessionalAsync(db.First, again, ["margin", "mass"]);
+        Assert.False(refused.Success);
+        Assert.True(refused.Conflict);
+        Assert.Contains("mass", refused.Message);
+        Assert.Equal(redrawn.BoxCoordinates, Row("lesion")!.BoxCoordinates);
+        Assert.Null(Row("margin"));
+        Assert.Equal(1, await Revisions());
+
+        // Only an outline goes to other terms, never to the term itself.
+        var absent = new AnnotatedMedData { MedDataId = 1, ExtractedKeyword = "lesion", PressedButton = "Not Visible/Abstract" };
+        Assert.False((await db.Repository.CorrectProfessionalAsync(db.First, absent, ["margin"])).Success);
+        Assert.False((await db.Repository.CorrectProfessionalAsync(db.First, Answer("lesion"), ["lesion"])).Success);
+        Assert.False((await db.Repository.CorrectProfessionalAsync(db.First, Answer("lesion"), ["tumour"])).Success);
+        Assert.Null(Row("margin"));
+
+        // Another specialist can't write to this image through the list.
+        Assert.False((await db.Repository.CorrectProfessionalAsync(db.Second, Answer("lesion"), ["margin"])).Success);
+        Assert.Null(Row("margin"));
+    }
+
     private static AnnotatedMedData Answer(string keyword, string? comment = null, int imageId = 1) => new()
     {
         MedDataId = imageId, ExtractedKeyword = keyword, PressedButton = "Save and Next Term", BoxCoordinates = Coordinates,

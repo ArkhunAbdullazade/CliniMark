@@ -164,7 +164,7 @@ public sealed class PostgreSqlWorkflowTests
                 seed.Users.Add(owner);
                 seed.MedDatas.Add(new() { Id = 1, ImageUrl = "https://example.test/1.png", Speciality = "cardiology", BodyRegion = "thorax", Modality = "ct",
                     LockedByUserId = owner.Id, LockedAt = DateTime.UtcNow });
-                foreach (var term in new[] { "lesion", "margin", "mass" }) seed.MedDataKeywords.Add(new() { MedDataId = 1, Keyword = term });
+                foreach (var term in new[] { "lesion", "margin", "mass", "cyst" }) seed.MedDataKeywords.Add(new() { MedDataId = 1, Keyword = term });
                 await seed.SaveChangesAsync();
             }
 
@@ -186,6 +186,15 @@ public sealed class PostgreSqlWorkflowTests
             Assert.Equal(["margin", "lesion", "mass"], rows.Select(row => row.ExtractedKeyword));
             Assert.Equal([null, null, "lesion"], rows.Select(row => row.OutlineCopiedFrom));
             Assert.Equal(rows[1].PixelMask, rows[2].PixelMask);
+
+            // lesion opened again and applied to cyst, unchanged itself; a retry adds nothing.
+            for (var attempt = 0; attempt < 2; attempt++)
+                await using (var context = new MedDataDbContext(options))
+                    Assert.True((await new MedDataRepository(context).CorrectProfessionalAsync(owner, Response(1), ["cyst"])).Success);
+            var cyst = await verify.AnnotatedMedDatas.AsNoTracking().SingleAsync(row => row.ExtractedKeyword == "cyst");
+            Assert.Equal("lesion", cyst.OutlineCopiedFrom);
+            Assert.Equal(4, await verify.AnnotatedMedDatas.CountAsync());
+            Assert.Equal(0, await verify.AnswerRevisions.CountAsync());
         }
         finally
         {

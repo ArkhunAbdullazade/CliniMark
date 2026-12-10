@@ -799,7 +799,7 @@ test('a saved comment comes back when the page opens again, also while terms are
   assert.equal(imageComments(calls).length, 0);
 });
 
-// A stand-in for sharedOutlines.js: the test sets the ticked terms and calls onPick like the list would.
+// A stand-in for sharedOutlines.js: the test sets the ticked terms and calls onPick like the green button's list would.
 function fakeOutlines() {
   const state = {ticked: [], updates: [], cleared: 0};
   state.setup = args => {
@@ -808,7 +808,6 @@ function fakeOutlines() {
       update(next) { state.updates.push(next); },
       alsoFor: () => state.ticked,
       isTicked: index => state.ticked.includes(index),
-      othersOpen: () => true,
       clear() { state.cleared++; state.ticked = []; },
       close() {}
     };
@@ -823,13 +822,12 @@ test('ticked terms are saved with the outline in one request and count as saved'
   assert.deepEqual(Array.from(outlines.args.labels), ['mass', 'rim', 'cyst', 'lesion']);
   const last = outlines.updates.at(-1);
   assert.equal(last.inHand, 0);
-  assert.equal(last.current, 0);
   assert.equal(last.drawn, false);
 
   manager.annotations = [{syntheticShape: true}];
   manager.onAnnotationsChange();
   assert.equal(outlines.updates.at(-1).drawn, true);
-  assert.match(elements['annotation-status'].textContent, /tick them on the right/);
+  assert.match(elements['annotation-status'].textContent, /add them with the green button beside the tools/);
   outlines.ticked = [1, 3];
   outlines.args.onChange();
   assert.equal(elements['next-button'].textContent, 'Save for 3 terms');
@@ -857,7 +855,7 @@ test('ticked terms are saved with the outline in one request and count as saved'
   assert.equal('AlsoFor' in skipped, false);
 });
 
-test('Select from existing puts a saved outline on the term in hand and records where it came from', async () => {
+test('Same annotation as… puts a saved outline on the term in hand and records where it came from', async () => {
   const terms = ['mass', 'rim', 'cyst'].map(name => new Element(name, name));
   const outlines = fakeOutlines();
   const {elements, calls, manager, confirms} = await page(terms, 3, {outlines: outlines.setup});
@@ -893,7 +891,6 @@ test('Select from existing puts a saved outline on the term in hand and records 
   // Changing rim: its source stays while its shapes are untouched, and a new copy replaces it.
   await terms[1].click();
   assert.equal(outlines.updates.at(-1).inHand, 1);
-  assert.equal(outlines.updates.at(-1).current, -1, 'No ticking while a saved term is open');
   outlines.args.onPick(2);
   manager.getAllAnnotationsJSON = () => 'synthetic outline taken from cyst';
   await elements['next-button'].click();
@@ -902,3 +899,41 @@ test('Select from existing puts a saved outline on the term in hand and records 
   assert.equal(change.CopiedFrom, 'cyst');
 });
 
+test('a saved term open to change can give its outline to unanswered terms, even left as it was', async () => {
+  const terms = ['mass', 'rim', 'cyst', 'lesion'].map(name => new Element(name, name));
+  const outlines = fakeOutlines();
+  const {elements, calls, manager, confirms} = await page(terms, 4, {outlines: outlines.setup});
+  manager.annotations = [{syntheticShape: true}];
+  manager.onAnnotationsChange();
+  await elements['next-button'].click();
+
+  // mass is opened again, untouched: Save changes stays off until other terms are ticked.
+  await terms[0].click();
+  assert.equal(outlines.updates.at(-1).inHand, 0);
+  assert.equal(outlines.updates.at(-1).drawn, true);
+  assert.equal(elements['next-button'].textContent, 'Save changes');
+  assert.equal(elements['next-button'].disabled, true);
+  outlines.ticked = [2, 3];
+  outlines.args.onChange();
+  assert.equal(elements['next-button'].textContent, 'Save for 3 terms');
+  assert.equal(elements['next-button'].disabled, false);
+  assert.equal(terms[2].classList.contains('also_keyword'), true);
+  assert.match(elements['annotation-status'].textContent, /save this outline for mass, cyst and lesion, or Cancel/);
+
+  // Going back to the current term asks first, since the ticks would be lost.
+  await terms[1].click();
+  assert.match(confirms.at(-1), /Discard your unsaved changes to mass/);
+  await terms[0].click();
+  outlines.ticked = [2, 3];
+  outlines.args.onChange();
+
+  await elements['next-button'].click();
+  const change = JSON.parse(calls.find(call => call.url === '/MedData/CorrectAnnotatedMedData').body);
+  assert.equal(change.ExtractedKeyword, 'mass');
+  assert.deepEqual(Array.from(change.AlsoFor), ['cyst', 'lesion']);
+  assert.equal(change.BoxCoordinates, 'synthetic image-coordinate envelope', 'Untouched shapes are sent exactly as saved');
+  assert.equal(terms[2].classList.contains('annotated_keyword'), true);
+  assert.equal(terms[3].classList.contains('annotated_keyword'), true);
+  assert.equal(terms[1].classList.contains('current_keyword'), true, 'rim is still the one to do');
+  assert.match(elements['annotation-status'].textContent, /The outline is saved for mass, cyst and lesion\./);
+});

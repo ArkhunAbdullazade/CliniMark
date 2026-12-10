@@ -209,8 +209,8 @@ class CanvasManager {
       if (customButton) toolsContainer.appendChild(customButton);
       toolsContainer.appendChild(zoomButton);
 
-      // Specialist page: "Select from existing" sits just right of the strip, level with the gap between the first two
-      // tools. Its list of outlined terms (sharedOutlines.js) opens on hover or click.
+      // Specialist page: the green "Same annotation as…" / "Apply same annotation to…" button sits just right of the
+      // strip, level with the gap between the first two tools. Its name and list are set by sharedOutlines.js.
       let copyWrap = null, copyButton = null;
       if (copy) {
         copyWrap = document.createElement("div");
@@ -219,7 +219,8 @@ class CanvasManager {
         copyButton.type = "button";
         copyButton.id = "copyOutlineButton";
         copyButton.className = "tool-button copy-outline-button";
-        copyButton.setAttribute("aria-label", "Select from existing");
+        copyButton.setAttribute("aria-label", "Same annotation as…");
+        copyButton.setAttribute("data-label", "Same annotation as…");
         copyButton.setAttribute("aria-haspopup", "menu");
         copyButton.setAttribute("aria-expanded", "false");
         const icon = document.createElement("i");
@@ -279,10 +280,10 @@ class CanvasManager {
       this.toolsContainer.style.top = Math.max(6, canvasRect.top + (canvasRect.height / 2) - (this.toolsContainer.offsetHeight / 2)) + "px";
     }
   
-    // The strip's width, plus the "Select from existing" button beside it on the specialist page.
+    // The strip's width, plus the green same-annotation button beside it on the specialist page.
     toolsWidth() {
       if (!this.toolsContainer) return 0;
-      return this.toolsContainer.offsetWidth + (this.copyWrap ? (this.copyWrap.offsetWidth || 38) + 6 : 0);
+      return this.toolsContainer.offsetWidth + (this.copyWrap ? (this.copyWrap.offsetWidth || 44) + 6 : 0);
     }
 
     // Mode switching

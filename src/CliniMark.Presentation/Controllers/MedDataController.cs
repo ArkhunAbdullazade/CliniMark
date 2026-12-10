@@ -59,7 +59,7 @@ public class MedDataController : Controller
     }
 
     // Changes a term the specialist already answered on this image (they selected it in the description), while the image
-    // is still theirs. The replaced version is kept (AnswerRevisions).
+    // is still theirs. The replaced version is kept (AnswerRevisions). AlsoFor gives its outline to unanswered terms too.
     [HttpPost]
     [Authorize(Roles = "Professional")]
     [RequestSizeLimit(2_000_000)]
@@ -80,7 +80,7 @@ public class MedDataController : Controller
                 PressedButton = dto.PressedButton,
                 Comment = dto.Comment,
                 OutlineCopiedFrom = dto.CopiedFrom
-            });
+            }, dto.AlsoFor);
             return SaveResult(result);
         }
         catch (Exception exception)

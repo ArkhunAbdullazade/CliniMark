@@ -182,29 +182,37 @@ main[role="main"] { height: 100%; min-height: 0; padding-bottom: 0 !important; }
 .tool-button:is(:hover, :focus-visible):not(:disabled) { background: var(--cardinal); border-color: var(--cardinal); }
 .tool-button:is(:hover, :focus-visible):not(:disabled) img { filter: brightness(0) invert(1); }
 
-/* "Select from existing" (sharedOutlines.js): just right of the strip, level with the gap between its first two tools.
-   Its list of outlined terms opens below it on hover or click; ::before bridges the gap so the pointer can reach it. */
-.copy-outline { position: absolute; top: 28px; left: calc(100% + 6px); }
-.copy-outline-button i { position: relative; z-index: 1; color: #1f1f1f; font-size: 1.2rem; line-height: 1; pointer-events: none; }
-.copy-outline-button::after { display: none; }
-.copy-outline-button[aria-expanded="true"]:not(:disabled):not([aria-disabled="true"]) { background: var(--cardinal); border-color: var(--cardinal); }
-.copy-outline-button:is(:hover, :focus-visible, [aria-expanded="true"]):not(:disabled):not([aria-disabled="true"]) i { color: #fff; }
-.copy-outline-button[aria-disabled="true"], .copy-outline-button[aria-disabled="true"]:is(:hover, :focus-visible) { background: var(--surface); border-color: #d8d4d4; cursor: default; }
-.copy-outline-button[aria-disabled="true"] i { opacity: .45; }
-.copy-outline-button:disabled i { opacity: .45; }
-.copy-outline-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 2; width: max-content; min-width: 14rem; max-width: 20rem; max-height: min(22rem, 60vh); overflow-y: auto; padding: 6px; background: var(--surface); border: 1px solid #d8d4d4; border-radius: var(--radius-control); box-shadow: 0 8px 24px rgba(20, 28, 33, .16); }
-.copy-outline-menu::before { content: ""; position: absolute; top: -8px; left: 0; width: 44px; height: 8px; }
+/* The green "Same annotation as…" / "Apply same annotation to…" button (sharedOutlines.js): just right of the strip,
+   level with the gap between its first two tools, a little larger than them. Its name slides out like theirs, and its
+   list opens below the name on hover or click; ::before bridges the gap so the pointer can reach the list. */
+.copy-outline { position: absolute; top: 25px; left: calc(100% + 6px); }
+.copy-outline-button { --share: #1d7f50; width: 44px; height: 44px; }
+.copy-outline-button:is(:hover, :focus-visible, [aria-expanded="true"]) { --share: var(--ok); }
+/* Muted while there is nothing to choose; its name and the reason still show on hover. */
+.copy-outline-button[aria-disabled="true"] { --share: #7aab92; }
+.copy-outline-button, .copy-outline-button:is(:hover, :focus-visible, [aria-expanded="true"]):not(:disabled), .copy-outline-button:disabled, .copy-outline-button:disabled:hover { background: var(--share); border-color: var(--share); }
+.copy-outline-button i { position: relative; z-index: 1; color: #fff; font-size: 1.35rem; line-height: 1; pointer-events: none; }
+.copy-outline-button::after { padding: 0 16px 0 50px; background: var(--share); clip-path: inset(0 calc(100% - 46px) 0 0 round var(--radius-control)); }
+.copy-outline-button[aria-expanded="true"]:not(:disabled)::after { opacity: 1; clip-path: inset(0 0 0 0 round var(--radius-control)); }
+.copy-outline.extend-left .copy-outline-button::after { left: auto; right: -1px; padding: 0 50px 0 16px; clip-path: inset(0 0 0 calc(100% - 46px) round var(--radius-control)); }
+.copy-outline.extend-left .copy-outline-button:is(:hover, :focus-visible, [aria-expanded="true"]):not(:disabled)::after { clip-path: inset(0 0 0 0 round var(--radius-control)); }
+/* How many other terms are ticked to take the outline, while the list is closed. */
+.copy-outline-count { position: absolute; top: -7px; right: -7px; z-index: 2; display: flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 4px; color: var(--ok); background: #fff; border: 2px solid var(--ok); border-radius: 10px; font-size: .7rem; font-weight: 700; line-height: 1; pointer-events: none; }
+.copy-outline-count[hidden], .copy-outline-button:is(:hover, :focus-visible, [aria-expanded="true"]) .copy-outline-count { display: none; }
+.copy-outline-menu { position: absolute; top: calc(100% + 4px); left: -1px; z-index: 2; width: max-content; max-width: 22rem; max-height: min(22rem, 60vh); overflow-y: auto; padding: 6px; background: var(--surface); border: 1px solid var(--ok); border-radius: var(--radius-control); box-shadow: 0 8px 24px rgba(20, 28, 33, .16); }
+.copy-outline-menu::before { content: ""; position: absolute; top: -6px; left: 0; right: 0; height: 6px; }
 .copy-outline-menu[hidden] { display: none; }
-.copy-outline-menu.align-end { left: auto; right: 0; }
-.copy-outline-title { margin: 2px 6px 2px; color: var(--cardinal); font-size: .875rem; font-weight: 700; }
-.copy-outline-note { margin: 0 6px 6px; color: var(--muted); font-size: .76rem; line-height: 1.35; }
-.copy-outline-note strong { color: var(--ink); }
-.copy-outline-items { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.copy-outline.extend-left .copy-outline-menu { left: auto; right: -1px; }
+/* The note wraps to the width of the name or the terms, never widening the list itself. */
+.copy-outline-note { box-sizing: border-box; width: 0; min-width: calc(100% - 8px); margin: 6px 4px 0; color: var(--muted); font-size: .76rem; line-height: 1.35; }
+.copy-outline-menu > .copy-outline-note:first-child { margin-top: 0; }
+.copy-outline-note[hidden] { display: none; }
+.copy-outline-items { display: flex; flex-direction: column; gap: 3px; margin: 0; padding: 0; list-style: none; }
 .copy-outline-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; color: var(--ink); background: var(--surface); border: 1px solid var(--line-soft); border-radius: var(--radius-control); font-size: .85rem; line-height: 1.25; text-align: left; cursor: pointer; }
 .copy-outline-item .bi { flex: 0 0 auto; color: var(--ok); }
 .copy-outline-item-name { flex: 1 1 auto; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
 .copy-outline-item-meta { flex: 0 0 auto; color: var(--muted); font-size: .72rem; white-space: nowrap; }
-.copy-outline-item:is(:hover, :focus-visible) { background: var(--cardinal-tint); border-color: var(--cardinal); outline: none; }
+.copy-outline-item:is(:hover, :focus-visible), .copy-outline-item[aria-checked="true"] { background: var(--ok-tint); border-color: var(--ok); outline: none; }
 
 /* Student label box and annotation groups */
 .floating-textbox { display: flex; flex-direction: row; align-items: center; gap: 6px; width: min(380px, calc(100vw - 12px)); padding: 6px; background: var(--surface); border: 2px solid var(--cardinal); border-radius: var(--radius-control); box-shadow: 0 2px 10px rgba(0, 0, 0, .3); z-index: 10000; transform-origin: center bottom; animation: textbox-appear .16s cubic-bezier(.16, 1, .3, 1); pointer-events: auto; }
@@ -344,16 +352,7 @@ main[role="main"] { height: 100%; min-height: 0; padding-bottom: 0 !important; }
 .saved-term:disabled { cursor: not-allowed; opacity: .6; }
 @media (max-width: 850px) { .saved-term-state { display: none; } }
 
-/* "Same outline also fits" (sharedOutlines.js): while the current term has shapes, the other unsaved terms can be ticked
-   and are saved with it. Ticked terms are also marked in the description. */
-.also-terms { flex: 0 0 auto; padding: 8px 10px; background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--cardinal); border-radius: var(--radius); }
-.also-terms-title { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--cardinal); font-size: .82rem; font-weight: 700; }
-.also-terms-note { margin: 2px 0 6px; color: var(--muted); font-size: .74rem; line-height: 1.3; }
-.also-items { display: flex; flex-direction: column; gap: 3px; margin: 0; padding: 0; list-style: none; }
-.also-term { display: flex; align-items: center; gap: 8px; margin: 0; padding: 5px 8px; color: var(--ink); border: 1px solid var(--line-soft); border-radius: var(--radius-control); font-size: .82rem; font-weight: 600; line-height: 1.25; cursor: pointer; }
-.also-term input { flex: 0 0 auto; width: 15px; height: 15px; margin: 0; accent-color: var(--cardinal); cursor: pointer; }
-.also-term:hover, .also-term:has(input:focus-visible) { background: var(--cardinal-tint); border-color: #e3b5ba; }
-.also-term:has(input:checked) { background: var(--cardinal-tint); border-color: var(--cardinal); }
+/* Terms ticked under "Apply same annotation to…" (sharedOutlines.js) are marked in the description until saved. */
 .header-text .also_keyword { color: var(--cardinal); background: var(--cardinal-tint); border-radius: 2px; text-decoration: underline dashed var(--cardinal); text-decoration-thickness: 1px; text-underline-offset: .2em; }
 
 /* Saved custom annotations under the note buttons. */

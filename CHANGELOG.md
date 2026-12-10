@@ -6,13 +6,14 @@ Database changes are in `src/CliniMark.Presentation/Migrations`, and each releas
 
 ## 2026-12-10: one outline for several terms
 
-Clinicians reported that several terms of an image often mark the same area. At the study lead's request, an outline can now be reused instead of drawn again:
+Clinicians reported that several terms of an image often mark the same area. At the study lead's request, an outline can now be reused instead of drawn again, with one green button just right of the drawing tools, level between Boundary Box and Freehand Contour and a little larger than them. Like the other tools, its name slides out on hover; its list opens below the name on hover or click. What it offers depends on what is on the image:
 
-- **Same outline also fits.** As soon as the current term has a shape, a box in the right column lists the image's other unsaved terms. Ticking some marks them in the description, and the save button becomes **Save for N terms**. One click saves the outline for all of them, in one request: either every term is saved or none is. Each gets its own answer, listed under Saved terms, and can still be changed on its own. Ticking is offered only for an outline, and only for terms not yet answered.
-- **Select from existing.** A button just right of the drawing tools, level between Boundary Box and Freehand Contour. Hovering or clicking it opens a list of the terms already outlined on this image. Choosing one puts that outline on the term in hand (asking first if something is already drawn), ready to move, resize or change and save as usual. It also works on a saved term opened to change it. With nothing outlined yet, the list explains how it works.
+- **Same annotation as…** (nothing drawn for the term in hand). The list holds the terms already outlined on this image. Choosing one puts its outline on the term in hand, ready to move, resize or change and save as usual. With nothing outlined yet, the button is muted and the list says why.
+- **Apply same annotation to…** (shapes drawn). The list holds the image's terms with no answer yet; several can be ticked. Ticked terms are marked in the description, the button shows how many (+2), and the save button becomes **Save for N terms**. One click saves the outline for all of them in one request: either every term is saved or none is. Each gets its own answer, listed under Saved terms, and can still be changed on its own. Only outlines are shared, never Not Visible or Uncertain.
+- **On a saved term opened to change it**, the same button works too: copy another term's outline onto it once its shapes are deleted, or apply its outline to terms with no answer yet, even if the term itself is left as it was (it then gets no new version).
 - **Where the outline came from.** Each answer records the term whose outline it reused (`OutlineCopiedFrom`):
-  - the term it was drawn for, when it was ticked and saved with it;
-  - the term chosen with Select from existing, even if the outline was adjusted afterwards.
+  - the term it was saved with, when it was ticked under Apply same annotation to…;
+  - the term chosen under Same annotation as…, even if the outline was adjusted afterwards.
   The field is empty when the outline was drawn for that term, and drawing it again by hand clears it.
 - **Where it shows.** `specialist_responses` and `answer_revisions` in the export have the new column (explained in its README). The admin image page shows "Outline from …" under the answer.
 - **No double-counted time.** Copies saved through ticking have no drawing times, so the timing figures count each outline once.
