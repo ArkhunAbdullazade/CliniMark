@@ -24,7 +24,8 @@ public static class MetadataCheckOptions
 
     public static string[] For(string field) => (field switch
     {
-        MetadataCheck.Modality => ImageFilterOptions.ImageModalities,
+        MetadataCheck.Modality => ImageFilterOptions.ImageModalities.Concat(MetadataCheck.LabelCheckOnlyModalities)
+            .Order(StringComparer.OrdinalIgnoreCase).ToArray(),
         MetadataCheck.Speciality => ImageFilterOptions.Specialities,
         MetadataCheck.BodyRegion => ImageFilterOptions.BodyRegions,
         _ => []

@@ -71,6 +71,26 @@ public sealed class MetadataCheckTests
     }
 
     [Fact]
+    public void PhotoIsOfferedInTheLabelCheckButNotAsAFilter()
+    {
+        var modalities = MetadataCheckOptions.For(MetadataCheck.Modality);
+        Assert.Contains("Photo", modalities);
+        Assert.Equal(modalities.Order(StringComparer.OrdinalIgnoreCase), modalities);
+        Assert.Equal(ImageFilterOptions.ImageModalities.Length + 1, modalities.Length);
+        Assert.DoesNotContain("Photo", ImageFilterOptions.ImageModalities, StringComparer.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Photo", MetadataCheckOptions.For(MetadataCheck.Speciality));
+
+        // A listed value: stored in the list's spelling and not as one a clinician added.
+        var answer = ReadOne(Corrected(MetadataCheck.Modality, " photo "));
+        Assert.Equal(new MetadataAnswer(MetadataCheck.Modality, MetadataCheck.Corrected, "Photo", false), answer);
+
+        // Never accepted as a filter.
+        var filters = new ImageFiltersDto { ImageModality = ["Photo"], Speciality = ["Dermatology"] };
+        var errors = filters.Validate(new System.ComponentModel.DataAnnotations.ValidationContext(filters)).ToList();
+        Assert.Contains(errors, error => error.MemberNames.Contains(nameof(ImageFiltersDto.ImageModality)));
+    }
+
+    [Fact]
     public void TheSearchListsLeaveOutUnknown()
     {
         foreach (var field in MetadataCheck.Fields)

@@ -555,6 +555,22 @@ public sealed class AdminServicesTests
         Assert.Equal(1, summary.Fields.Single(field => field.Field == MetadataCheck.Speciality).Corrected);
         Assert.Equal(1, summary.Fields.Single(field => field.Field == MetadataCheck.BodyRegion).CannotTell);
         Assert.Equal(new AddedMetadataValue(MetadataCheck.Speciality, "Rheumatology", 1), Assert.Single(summary.AddedValues));
+        Assert.Equal(0, summary.PhotoImages);
+    }
+
+    [Fact]
+    public async Task TheSummaryCountsImagesMarkedAsPhoto()
+    {
+        await using var db = await AdminDatabase.CreateAsync();
+        await db.AssignAsync(db.First);
+        Assert.True((await db.Repository.SaveMetadataChecksAsync(db.First, 1,
+            [new MetadataAnswer(MetadataCheck.Modality, MetadataCheck.Corrected, MetadataCheck.Photo, false)])).Success);
+        Assert.Equal(1, (await db.Queries.GetMetadataCheckSummaryAsync()).PhotoImages);
+
+        // Changing the answer takes the image out of the count.
+        Assert.True((await db.Repository.SaveMetadataChecksAsync(db.First, 1,
+            [new MetadataAnswer(MetadataCheck.Modality, MetadataCheck.CannotTell, null, false)])).Success);
+        Assert.Equal(0, (await db.Queries.GetMetadataCheckSummaryAsync()).PhotoImages);
     }
 
     [Fact]

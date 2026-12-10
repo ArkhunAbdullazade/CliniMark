@@ -4,6 +4,14 @@ What changed in CliniMark and why, newest first. Git holds every line of every c
 
 Database changes are in `src/CliniMark.Presentation/Migrations`, and each release that changes the database has a script in `deployment/`.
 
+## 2026-12-10: "Photo" in the label check
+
+- At the study lead's request, **Photo** is now one of the image modalities a specialist can choose in the label check: select **No** next to Image modality (or **Choose** when none is set) and search for it. It is a listed value, so everyone picks the same spelling, and it is not marked "added by a clinician".
+- It is offered **only** there. The Filters page doesn't offer it, and the server refuses it as a filter: no image carries it yet, so a filter would find nothing.
+- The answer is saved like any other label correction (`MetadataChecks`, export `metadata_checks`). The image's own modality is not changed, so filters and assignment stay as they are.
+- The admin Overview's Label check card shows how many images specialists marked as Photo, whatever the spelling. At the end of the study, Photo joins the modalities.
+- No database change.
+
 ## 2026-12-08: new registrations wait for the study team's approval
 
 - At the study lead's request, a new sign-up (specialist or student) no longer starts annotating straight away. They can sign in, but see only a page saying the study team is reviewing their registration, with the images they asked for. Every other page sends them back there, and saves, study images and the image count are refused.

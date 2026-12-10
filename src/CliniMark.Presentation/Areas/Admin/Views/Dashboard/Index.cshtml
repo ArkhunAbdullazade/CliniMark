@@ -227,6 +227,10 @@
             </tbody>
         </table>
     </div>
+    <p class="admin-card-note label-photo-count" data-photo-images="@Model.MetadataChecks.PhotoImages">
+        Marked as <strong>Photo</strong>: <strong>@Model.MetadataChecks.PhotoImages.ToString("N0")</strong> @(Model.MetadataChecks.PhotoImages == 1 ? "image" : "images").
+        Photo is offered in the label check (No under Image modality) but not in the filters.
+    </p>
     @if (Model.MetadataChecks.AddedValues.Count > 0)
     {
         <div class="admin-table-wrap">

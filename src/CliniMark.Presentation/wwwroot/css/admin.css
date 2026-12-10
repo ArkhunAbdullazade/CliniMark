@@ -73,6 +73,7 @@ html { font-size: 14px; }
 .admin-card-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .75rem; padding: 1rem 1.25rem .25rem; }
 .admin-card-title { margin: 0; color: var(--ink); font-size: 1.02rem; font-weight: 700; }
 .admin-card-note { margin: .1rem 0 0; color: var(--muted); font-size: .86rem; line-height: 1.4; }
+.label-photo-count { margin: 0; padding: .65rem 1.25rem; border-top: 1px solid var(--line); }
 .admin-card-body { padding: 1rem 1.25rem 1.25rem; }
 .admin-grid { display: grid; gap: .75rem; }
 .admin-grid-tiles { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }

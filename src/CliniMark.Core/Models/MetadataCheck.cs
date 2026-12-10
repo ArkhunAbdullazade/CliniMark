@@ -19,6 +19,12 @@ public class MetadataCheck
 
     public const int MaxValueLength = 100;
 
+    // Offered in the label check's image modality search, but never as a filter: no image carries it, so a filter
+    // would find nothing. Specialists mark photographs with it (the researcher's request, 2026-12-10); the admin
+    // Overview counts them, and at the end of the study Photo joins the modalities.
+    public const string Photo = "Photo";
+    public static readonly string[] LabelCheckOnlyModalities = [Photo];
+
     public long Id { get; set; }
     public int MedDataId { get; set; }
     public string UserId { get; set; } = string.Empty;

@@ -129,7 +129,8 @@ public sealed record MetadataFieldSummary(string Field, int Confirmed, int Corre
 
 public sealed record AddedMetadataValue(string Field, string Value, int Uses);
 
-public sealed record MetadataCheckSummary(IReadOnlyList<MetadataFieldSummary> Fields, IReadOnlyList<AddedMetadataValue> AddedValues);
+// PhotoImages: images whose modality a specialist corrected to Photo (MetadataCheck.Photo), whatever the spelling.
+public sealed record MetadataCheckSummary(IReadOnlyList<MetadataFieldSummary> Fields, IReadOnlyList<AddedMetadataValue> AddedValues, int PhotoImages = 0);
 
 public sealed record LockRow(
     bool Student, int ImageId, string? Speciality, string? Modality, string? BodyRegion,

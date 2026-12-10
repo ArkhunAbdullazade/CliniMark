@@ -549,11 +549,17 @@ public sealed class AdminQueryService
         var added = await context.MetadataChecks.AsNoTracking().Where(check => check.IsNewValue && check.CorrectedValue != null)
             .GroupBy(check => new { check.Field, check.CorrectedValue })
             .Select(group => new { group.Key.Field, Value = group.Key.CorrectedValue!, Uses = group.Count() }).ToListAsync(cancellationToken);
+        var photo = MetadataCheck.Photo.ToLower();
+        var photoImages = await context.MetadataChecks.AsNoTracking()
+            .Where(check => check.Field == MetadataCheck.Modality && check.Verdict == MetadataCheck.Corrected
+                && check.CorrectedValue != null && check.CorrectedValue.Trim().ToLower() == photo)
+            .Select(check => check.MedDataId).Distinct().CountAsync(cancellationToken);
         return new MetadataCheckSummary(
             MetadataCheck.Fields.Select(field => new MetadataFieldSummary(field, Count(field, MetadataCheck.Correct),
                 Count(field, MetadataCheck.Corrected), Count(field, MetadataCheck.CannotTell))).ToList(),
             added.OrderBy(item => Array.IndexOf(MetadataCheck.Fields, item.Field)).ThenByDescending(item => item.Uses).ThenBy(item => item.Value)
-                .Select(item => new AddedMetadataValue(item.Field, item.Value, item.Uses)).ToList());
+                .Select(item => new AddedMetadataValue(item.Field, item.Value, item.Uses)).ToList(),
+            photoImages);
     }
 
     internal static IQueryable<AnnotatedMedData> FilterSpecialist(IQueryable<AnnotatedMedData> answers, ResponseQuery query, string? annotatorEmail)

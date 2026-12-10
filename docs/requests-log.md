@@ -476,3 +476,22 @@ Delivered in `98bd356` and `7ec9300`.
 > go live
 
 Decisions: students need approval too; everyone registered before keeps access with no limit; the approved images are a ceiling the person can narrow but not widen; the decision email is ticked by default for approval and rejection; a registration can be rejected only while it waits, and a rejected person can be approved later; test site first (39 browser checks passed), then live.
+
+## 2026-12-10: "Photo" in the label check, and one outline for several terms
+
+Photo delivered in the release described at the top of the [changelog](../CHANGELOG.md).
+
+**2026-12-10 17:38 UTC**
+
+> We need to add two more new features: 
+>
+> 1. We need to add "Photo" as a new category under Image Modality, but not in the filters (annotators should not be able to select it in filters to display photo images), but only in the top right section's No button under Image Modality, so that when clinicians confirm the metadata and have a photo case, they be able to select it. We should register all the images which clinicians selected as Photo, and in the very end when we are done with the project, we count Photo as a new Image Modality added to our existing list of modalities. 
+>
+> 2. Several clinicians mentioned that oftentimes different medical terms relate to the same annotation mask, hence would be nice to have an option to apply already annotated mask to several related medical terms. We need to make this process as simple, quick and straightforward as possible. I wanna hear your suggestions on how this could be done in the best way possible, before we implement anything
+
+**2026-12-10 17:47 UTC**
+
+> 1. yes, implement this right away on the live app, with "Photo" label added. 
+> 2. apply both tick-before-saving only, and "Select from existing" button to the right of first two buttons (Boundary box and contour), leveled in between those, with a dropdown list openning upon hovering and clicking, with already annotated terms. Once alaready annotated term is selected, its annotation appears and ready to be adjusted and saved, as usual. Apply this to test version first, I wanna try it myself before we go live.
+
+Decisions for Photo: the label "Photo"; offered only in the label check's image modality search (No, or Choose when no modality is set), never as a filter; the image's own modality is unchanged; the admin Overview counts the images marked Photo; released straight to live as asked.
