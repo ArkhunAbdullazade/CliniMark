@@ -209,8 +209,8 @@ class CanvasManager {
       if (customButton) toolsContainer.appendChild(customButton);
       toolsContainer.appendChild(zoomButton);
 
-      // Specialist page: the green "Same annotation as…" / "Apply same annotation to…" button sits just right of the
-      // strip, level with the gap between the first two tools. Its name and list are set by sharedOutlines.js.
+      // Specialist page: the green "Same annotation as…" / "Apply same annotation to…" button heads the strip, its name
+      // always shown in two lines. Its name and list are set by sharedOutlines.js.
       let copyWrap = null, copyButton = null;
       if (copy) {
         copyWrap = document.createElement("div");
@@ -218,17 +218,20 @@ class CanvasManager {
         copyButton = document.createElement("button");
         copyButton.type = "button";
         copyButton.id = "copyOutlineButton";
-        copyButton.className = "tool-button copy-outline-button";
+        copyButton.className = "copy-outline-button";
         copyButton.setAttribute("aria-label", "Same annotation as…");
-        copyButton.setAttribute("data-label", "Same annotation as…");
         copyButton.setAttribute("aria-haspopup", "menu");
         copyButton.setAttribute("aria-expanded", "false");
-        const icon = document.createElement("i");
-        icon.className = "bi bi-copy";
-        icon.setAttribute("aria-hidden", "true");
-        copyButton.appendChild(icon);
+        for (const text of ["Same", "annotation as…"]) {
+          const line = document.createElement("span");
+          line.className = "copy-outline-line";
+          line.setAttribute("aria-hidden", "true");
+          line.textContent = text;
+          copyButton.appendChild(line);
+        }
         copyWrap.appendChild(copyButton);
-        toolsContainer.appendChild(copyWrap);
+        toolsContainer.classList.add("with-copy");
+        toolsContainer.insertBefore(copyWrap, toolsContainer.firstChild);
       }
       
       document.body.appendChild(toolsContainer);
@@ -280,10 +283,10 @@ class CanvasManager {
       this.toolsContainer.style.top = Math.max(6, canvasRect.top + (canvasRect.height / 2) - (this.toolsContainer.offsetHeight / 2)) + "px";
     }
   
-    // The strip's width, plus the green same-annotation button beside it on the specialist page.
+    // The strip's width (on the specialist page, as wide as the green button heading it).
     toolsWidth() {
       if (!this.toolsContainer) return 0;
-      return this.toolsContainer.offsetWidth + (this.copyWrap ? (this.copyWrap.offsetWidth || 44) + 6 : 0);
+      return this.toolsContainer.offsetWidth;
     }
 
     // Mode switching

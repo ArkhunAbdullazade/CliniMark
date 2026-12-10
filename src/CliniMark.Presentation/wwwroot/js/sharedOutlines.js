@@ -1,16 +1,20 @@
 "use strict";
 
 // One outline for several terms on the specialist page (the researcher's requests, 2026-12-10). A single green button
-// sits just right of the drawing tools and does one of two things, depending on what is on the image:
+// heads the drawing tools, its name always shown in two lines, and does one of two things, depending on what is on the
+// image:
 // - Nothing drawn for the term in hand: "Same annotation as…" lists the terms already outlined on this image. Choosing
 //   one puts its outline on the term in hand, to adjust and save as usual.
 // - Shapes drawn: "Apply same annotation to…" lists the terms with no answer yet. Those ticked are saved with the term
 //   in hand when it is saved, each as its own answer that can still be changed one by one like any saved term.
-// Like the other tools, its name slides out on hover; the list opens below the name on hover or click.
+// Its name changes as soon as the first shape is drawn or the last one removed; the list opens beside it on hover or
+// click.
 // professionalPage.js owns the terms and the saving; this file shows the choices and reports what was chosen.
 (() => {
   const DRAWN = "Save and Next Term";
   const NAMES = {copy: "Same annotation as…", apply: "Apply same annotation to…"};
+  // The name as shown on the button, in two lines so it stays narrow.
+  const LINES = {copy: ["Same", "annotation as…"], apply: ["Apply same", "annotation to…"]};
 
   // Saved terms with an outline that the term in hand could reuse, in the order of the text.
   function copyChoices(records, inHand) {
@@ -137,7 +141,7 @@
     function renderButton() {
       if (!copyButton) return;
       const name = NAMES[mode()];
-      copyButton.dataset.label = name;
+      copyButton.querySelectorAll(".copy-outline-line").forEach((line, index) => { line.textContent = LINES[mode()][index] ?? ""; });
       copyButton.setAttribute("aria-label", name);
       copyButton.dataset.mode = mode();
       copyButton.setAttribute("aria-disabled", String(!choices().length));
@@ -149,12 +153,10 @@
       menu?.setAttribute("aria-label", name);
     }
 
-    // The name slides out to the right like the other tools' names, or to the left where the window ends first.
+    // The list opens to the right of the button, or over the image where the window ends first.
     function place() {
-      const name = parseFloat(getComputedStyle(copyButton, "::after").width) || 260;
-      const left = copyButton.getBoundingClientRect().left;
-      copyWrap.classList.toggle("extend-left", left + name > window.innerWidth - 6 && left - name + copyButton.offsetWidth > 6);
-      if (menu) menu.style.minWidth = `${Math.round(name)}px`;
+      copyWrap.classList.remove("extend-left");
+      if (menu.getBoundingClientRect().right > window.innerWidth - 6) copyWrap.classList.add("extend-left");
     }
 
     function show(pin) {
@@ -162,11 +164,11 @@
       clearTimeout(closeTimer);
       pinned = pinned || pin;
       renderButton();
-      place();
       renderMenu();
       menu.hidden = false;
       open = true;
       copyButton.setAttribute("aria-expanded", "true");
+      place();
     }
 
     function hide() {
@@ -234,8 +236,8 @@
         renderButton();
         if (!open) return;
         // Drawing the first shape or removing the last one turns the list into the other one.
-        if (before !== mode()) place();
         renderMenu();
+        if (before !== mode()) place();
       },
       // The ticked terms (indexes, in the order of the text) while there are shapes to apply.
       alsoFor: tickedNow,
@@ -249,6 +251,6 @@
     };
   }
 
-  window.SharedOutlines = {copyChoices, alsoChoices, shapeCount, joinNames, saveLabel, modeOf, NAMES};
+  window.SharedOutlines = {copyChoices, alsoChoices, shapeCount, joinNames, saveLabel, modeOf, NAMES, LINES};
   window.setupSharedOutlines = setupSharedOutlines;
 })();

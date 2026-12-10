@@ -827,7 +827,7 @@ test('ticked terms are saved with the outline in one request and count as saved'
   manager.annotations = [{syntheticShape: true}];
   manager.onAnnotationsChange();
   assert.equal(outlines.updates.at(-1).drawn, true);
-  assert.match(elements['annotation-status'].textContent, /add them with the green button beside the tools/);
+  assert.match(elements['annotation-status'].textContent, /add them with the green button above the tools/);
   outlines.ticked = [1, 3];
   outlines.args.onChange();
   assert.equal(elements['next-button'].textContent, 'Save for 3 terms');

@@ -220,7 +220,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (savedSection) savedSection.hidden = count === 0;
     if (savedCount) savedCount.textContent = `${count} of ${terms.length}`;
   }
-  // One outline for several terms (sharedOutlines.js): the green button beside the tools. With nothing drawn it offers
+  // One outline for several terms (sharedOutlines.js): the green button heading the tools. With nothing drawn it offers
   // "Same annotation as…" (an outlined term's shapes); with shapes drawn, "Apply same annotation to…" (terms with no
   // answer yet, ticked to be saved with this one). Absent in some tests.
   const outlines = window.setupSharedOutlines?.({
@@ -244,7 +244,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const also = alsoNames();
     if (also.length) return `Unsaved changes. ${sharedMessage(also)}.`;
     return terms.some((_, i) => i !== currentIndex && !saved(i))
-      ? "Unsaved changes. Select Save and Next Term to save this term. If the same outline fits other terms, add them with the green button beside the tools."
+      ? "Unsaved changes. Select Save and Next Term to save this term. If the same outline fits other terms, add them with the green button above the tools."
       : "Unsaved changes. Select Save and Next Term to save this term.";
   };
   // A saved term that is open has changes when its shapes were touched or its comment differs from the saved one.
