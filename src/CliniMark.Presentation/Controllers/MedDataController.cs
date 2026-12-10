@@ -46,8 +46,9 @@ public class MedDataController : Controller
                 Timestamps = dto.Timestamps,
                 PressedButton = dto.PressedButton,
                 Comment = dto.Comment,
-                TechnicalProblem = dto.TechnicalProblem
-            });
+                TechnicalProblem = dto.TechnicalProblem,
+                OutlineCopiedFrom = dto.CopiedFrom
+            }, dto.AlsoFor);
             return SaveResult(result);
         }
         catch (Exception exception)
@@ -77,7 +78,8 @@ public class MedDataController : Controller
                 BoxCoordinates = dto.BoxCoordinates,
                 ExtractedKeyword = dto.ExtractedKeyword,
                 PressedButton = dto.PressedButton,
-                Comment = dto.Comment
+                Comment = dto.Comment,
+                OutlineCopiedFrom = dto.CopiedFrom
             });
             return SaveResult(result);
         }
@@ -134,7 +136,7 @@ public class MedDataController : Controller
         {
             success = true,
             imageComment = imageComment?.Text ?? "",
-            annotations = annotations.Select(item => new { item.ExtractedKeyword, item.PressedButton, item.BoxCoordinates, item.Comment, item.TechnicalProblem }),
+            annotations = annotations.Select(item => new { item.ExtractedKeyword, item.PressedButton, item.BoxCoordinates, item.Comment, item.TechnicalProblem, item.OutlineCopiedFrom }),
             customAnnotations = customs.Select(item => new { item.Id, item.Term, item.Coordinates }),
             metadataChecks = checks.Select(item => new { item.Field, item.Verdict, item.CorrectedValue, item.IsNewValue })
         });

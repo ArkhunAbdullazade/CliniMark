@@ -14,7 +14,8 @@ public interface IMedDataRepository
     Task<IEnumerable<string?>> GetKeywordsByMedDataIdAsync(int id);
     Task<bool> UpdateLock(int medDataId, string keywordStates, bool isAnnotationStarted, bool isStudent, string userId);
     Task ReleaseAssignmentsAsync(string userId, bool isStudent);
-    Task<AnnotationSaveResult> SaveProfessionalAsync(User user, AnnotatedMedData annotation);
+    // alsoFor: other terms of the image that get the same outline, saved with it in one go (each its own answer).
+    Task<AnnotationSaveResult> SaveProfessionalAsync(User user, AnnotatedMedData annotation, IReadOnlyList<string>? alsoFor = null);
     Task<AnnotationSaveResult> CorrectProfessionalAsync(User user, AnnotatedMedData annotation);
     Task<AnnotationSaveResult> SaveImageCommentAsync(User user, int medDataId, string? text);
     Task<ImageComment?> GetImageCommentAsync(int medDataId, string userId);

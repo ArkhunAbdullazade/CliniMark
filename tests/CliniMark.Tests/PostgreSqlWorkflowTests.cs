@@ -141,6 +141,59 @@ public sealed class PostgreSqlWorkflowTests
         }
     }
 
+    [PostgreSqlFact]
+    [Trait("Category", "PostgreSQL")]
+    public async Task PostgreSqlSavesOneOutlineForSeveralTermsTogether()
+    {
+        var configured = Environment.GetEnvironmentVariable("CLINIMARK_TEST_POSTGRES_CONNECTION")!;
+        var builder = new NpgsqlConnectionStringBuilder(configured);
+        Assert.StartsWith("clinimark_audit_", builder.Database);
+        Assert.Contains(builder.Host, new[] { "localhost", "127.0.0.1", "::1" });
+        var schema = "audit_outlines_" + Guid.NewGuid().ToString("N");
+        await using var setup = new NpgsqlConnection(builder.ConnectionString);
+        await setup.OpenAsync();
+        await using (var command = new NpgsqlCommand($"CREATE SCHEMA \"{schema}\"", setup)) await command.ExecuteNonQueryAsync();
+        builder.SearchPath = schema;
+        var options = new DbContextOptionsBuilder<MedDataDbContext>().UseNpgsql(builder.ConnectionString).Options;
+        try
+        {
+            var owner = Researcher(1);
+            await using (var seed = new MedDataDbContext(options))
+            {
+                await seed.GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
+                seed.Users.Add(owner);
+                seed.MedDatas.Add(new() { Id = 1, ImageUrl = "https://example.test/1.png", Speciality = "cardiology", BodyRegion = "thorax", Modality = "ct",
+                    LockedByUserId = owner.Id, LockedAt = DateTime.UtcNow });
+                foreach (var term in new[] { "lesion", "margin", "mass" }) seed.MedDataKeywords.Add(new() { MedDataId = 1, Keyword = term });
+                await seed.SaveChangesAsync();
+            }
+
+            await using (var context = new MedDataDbContext(options))
+            {
+                var margin = new AnnotatedMedData { MedDataId = 1, ExtractedKeyword = "margin", PressedButton = "Uncertain/Skip" };
+                Assert.True((await new MedDataRepository(context).SaveProfessionalAsync(owner, margin)).Success);
+            }
+            await using (var context = new MedDataDbContext(options))
+            {
+                var refused = await new MedDataRepository(context).SaveProfessionalAsync(owner, Response(1), ["mass", "margin"]);
+                Assert.False(refused.Success);
+            }
+            await using (var context = new MedDataDbContext(options))
+                Assert.True((await new MedDataRepository(context).SaveProfessionalAsync(owner, Response(1), ["mass"])).Success);
+
+            await using var verify = new MedDataDbContext(options);
+            var rows = await verify.AnnotatedMedDatas.AsNoTracking().OrderBy(row => row.Id).ToListAsync();
+            Assert.Equal(["margin", "lesion", "mass"], rows.Select(row => row.ExtractedKeyword));
+            Assert.Equal([null, null, "lesion"], rows.Select(row => row.OutlineCopiedFrom));
+            Assert.Equal(rows[1].PixelMask, rows[2].PixelMask);
+        }
+        finally
+        {
+            await using var cleanup = new NpgsqlCommand($"DROP SCHEMA \"{schema}\" CASCADE", setup);
+            await cleanup.ExecuteNonQueryAsync();
+        }
+    }
+
     private static User Researcher(int id) => new()
     {
         Id = "researcher-" + id, Email = $"researcher{id}@example.test", Speciality = "cardiology,dermatology",

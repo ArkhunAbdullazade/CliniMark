@@ -203,7 +203,7 @@ public sealed class ResultsExportService
     {
         table.Header([
             "ResponseId", "ImageId", "Term", "Response", "Coordinates", "Comment", "TechnicalProblem", "MsUntilFirstDraw", "MsDrawingToSave", "SavedAtUtc",
-            "SetComplete", .. AnnotatorHeaders(options.Identity), "Speciality", "Modality", "BodyRegion", "Diagnosis"]);
+            "SetComplete", .. AnnotatorHeaders(options.Identity), "Speciality", "Modality", "BodyRegion", "Diagnosis", "OutlineCopiedFrom"]);
         var answers = AdminQueryService.FilterSpecialist(context.AnnotatedMedDatas.AsNoTracking(), query, annotatorEmail).OrderBy(answer => answer.Id);
         await foreach (var answer in answers.AsAsyncEnumerable().WithCancellation(cancellationToken))
         {
@@ -215,7 +215,7 @@ public sealed class ResultsExportService
                 answer.Id, answer.MedDataId, answer.ExtractedKeyword, answer.PressedButton, answer.BoxCoordinates, answer.Comment,
                 answer.TechnicalProblem, first, drawing, answer.CreatedAt, complete,
                 .. AnnotatorValues(options.Identity, people.ByEmail(answer.Email), answer.Position, answer.ClinicalExperience),
-                answer.Speciality, answer.Modality, answer.BodyRegion, answer.Diagnosis]);
+                answer.Speciality, answer.Modality, answer.BodyRegion, answer.Diagnosis, answer.OutlineCopiedFrom]);
         }
     }
 
@@ -327,12 +327,13 @@ public sealed class ResultsExportService
     {
         using var table = Entry(zip, "answer_revisions", options.Format);
         table.Header(["RevisionId", "ResponseId", "ImageId", "Term", "Response", "Coordinates", "Comment", "SavedAtUtc", "ReplacedAtUtc",
-            .. AnnotatorHeaders(options.Identity)]);
+            .. AnnotatorHeaders(options.Identity), "OutlineCopiedFrom"]);
         await foreach (var revision in context.AnswerRevisions.AsNoTracking().OrderBy(revision => revision.Id).AsAsyncEnumerable().WithCancellation(cancellationToken))
         {
             var person = people.ById(revision.UserId);
             table.Row([revision.Id, revision.AnswerId, revision.MedDataId, revision.ExtractedKeyword, revision.PressedButton, revision.BoxCoordinates,
-                revision.Comment, revision.SavedAt, revision.RevisedAt, .. AnnotatorValues(options.Identity, person, person?.Position, person?.ClinicalExperience ?? 0)]);
+                revision.Comment, revision.SavedAt, revision.RevisedAt, .. AnnotatorValues(options.Identity, person, person?.Position, person?.ClinicalExperience ?? 0),
+                revision.OutlineCopiedFrom]);
         }
     }
 
@@ -504,6 +505,11 @@ public sealed class ResultsExportService
                               specialist answered every term of the image; incomplete sets come from released locks.
                               MsUntilFirstDraw / MsDrawingToSave are browser timings, empty when nothing was drawn.
                               TechnicalProblem is the specialist's report of a technical issue with that term, if any.
+                              OutlineCopiedFrom (since 2026-12-10) names the term whose outline this answer reused
+                              instead of being drawn for this term: the term it was drawn for when the specialist
+                              ticked several terms and saved them together (these copies have no timings, comment or
+                              problem report, and the same Coordinates), or a saved term chosen with "Select from
+                              existing" (its Coordinates may have been adjusted afterwards). Empty when drawn anew.
             student_annotations
                               one row per labelled group; students submit every group of an image at once.
             participants      annotator profiles (omitted when identity is none)

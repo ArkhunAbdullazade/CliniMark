@@ -4,6 +4,21 @@ What changed in CliniMark and why, newest first. Git holds every line of every c
 
 Database changes are in `src/CliniMark.Presentation/Migrations`, and each release that changes the database has a script in `deployment/`.
 
+## 2026-12-10: one outline for several terms
+
+Clinicians reported that several terms of an image often mark the same area. At the study lead's request, an outline can now be reused instead of drawn again:
+
+- **Same outline also fits.** As soon as the current term has a shape, a box in the right column lists the image's other unsaved terms. Ticking some marks them in the description, and the save button becomes **Save for N terms**. One click saves the outline for all of them, in one request: either every term is saved or none is. Each gets its own answer, listed under Saved terms, and can still be changed on its own. Ticking is offered only for an outline, and only for terms not yet answered.
+- **Select from existing.** A button just right of the drawing tools, level between Boundary Box and Freehand Contour. Hovering or clicking it opens a list of the terms already outlined on this image. Choosing one puts that outline on the term in hand (asking first if something is already drawn), ready to move, resize or change and save as usual. It also works on a saved term opened to change it. With nothing outlined yet, the list explains how it works.
+- **Where the outline came from.** Each answer records the term whose outline it reused (`OutlineCopiedFrom`):
+  - the term it was drawn for, when it was ticked and saved with it;
+  - the term chosen with Select from existing, even if the outline was adjusted afterwards.
+  The field is empty when the outline was drawn for that term, and drawing it again by hand clears it.
+- **Where it shows.** `specialist_responses` and `answer_revisions` in the export have the new column (explained in its README). The admin image page shows "Outline from …" under the answer.
+- **No double-counted time.** Copies saved through ticking have no drawing times, so the timing figures count each outline once.
+
+Database script: `deployment/release-2026-12-10-migrations.sql` (adds the `OutlineCopiedFrom` column to `AnnotatedMedDatas` and `AnswerRevisions`; nothing is removed).
+
 ## 2026-12-10: "Photo" in the label check
 
 - At the study lead's request, **Photo** is now one of the image modalities a specialist can choose in the label check: select **No** next to Image modality (or **Choose** when none is set) and search for it. It is a listed value, so everyone picks the same spelling, and it is not marked "added by a clinician".

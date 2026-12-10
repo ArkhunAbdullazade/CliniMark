@@ -30,4 +30,10 @@ public class AnnotatedMedDataDto
     [StringLength(4000)]
     public string? TechnicalProblem { get; set; }
     public string? KeywordStates { get; set; }
+    // The term whose outline the shapes started from ("Select from existing", or the term drawn for); see AnnotatedMedData.
+    [StringLength(1000)]
+    public string? CopiedFrom { get; set; }
+    // Other terms of the image that get the same outline, saved together with this one (new answers only).
+    [MaxLength(200)]
+    public string[]? AlsoFor { get; set; }
 }

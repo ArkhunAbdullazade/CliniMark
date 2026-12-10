@@ -189,6 +189,9 @@ namespace CliniMark.Presentation.Migrations
                     b.Property<string>("OrcidId")
                         .HasColumnType("text");
 
+                    b.Property<string>("OutlineCopiedFrom")
+                        .HasColumnType("text");
+
                     b.Property<string>("PixelMask")
                         .HasColumnType("text");
 
@@ -252,6 +255,9 @@ namespace CliniMark.Presentation.Migrations
 
                     b.Property<int>("MedDataId")
                         .HasColumnType("integer");
+
+                    b.Property<string>("OutlineCopiedFrom")
+                        .HasColumnType("text");
 
                     b.Property<string>("PressedButton")
                         .HasColumnType("text");

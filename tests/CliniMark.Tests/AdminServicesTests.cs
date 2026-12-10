@@ -758,6 +758,130 @@ public sealed class AdminServicesTests
         Assert.Equal(new[] { 1, 3, 2 }, time.Images.Select(row => row.ImageId));
     }
 
+    [Fact]
+    public async Task OneOutlineIsSavedForSeveralTickedTermsInOneGo()
+    {
+        await using var db = await AdminDatabase.CreateAsync();
+        db.Context.MedDataKeywords.Add(new MedDataKeyword { MedDataId = 1, Keyword = "mass" });
+        await db.Context.SaveChangesAsync();
+        await db.AssignAsync(db.First);
+
+        var main = Answer("lesion");
+        main.TechnicalProblem = "slow image";
+        Assert.True((await db.Repository.SaveProfessionalAsync(db.First, main, ["margin", " mass "])).Success);
+
+        var rows = await db.Context.AnnotatedMedDatas.AsNoTracking().Where(row => row.MedDataId == 1).OrderBy(row => row.Id).ToListAsync();
+        Assert.Equal(["lesion", "margin", "mass"], rows.Select(row => row.ExtractedKeyword));
+        Assert.Null(rows[0].OutlineCopiedFrom);
+        Assert.Equal("(1200,3400)", rows[0].Timestamps);
+        Assert.Equal("slow image", rows[0].TechnicalProblem);
+        foreach (var copy in rows.Skip(1))
+        {
+            Assert.Equal("lesion", copy.OutlineCopiedFrom);
+            Assert.Equal("Save and Next Term", copy.PressedButton);
+            Assert.Equal(Coordinates, copy.BoxCoordinates);
+            Assert.Equal(rows[0].PixelMask, copy.PixelMask);
+            Assert.False(string.IsNullOrEmpty(copy.PixelMask));
+            Assert.Equal("(0,0)", copy.Timestamps);
+            Assert.Equal("", copy.Comment);
+            Assert.Equal("", copy.TechnicalProblem);
+            Assert.Equal(db.First.Email, copy.Email);
+            Assert.Equal(rows[0].Speciality, copy.Speciality);
+        }
+
+        // A retry of the same request changes nothing.
+        var retry = Answer("lesion");
+        retry.TechnicalProblem = "slow image";
+        Assert.True((await db.Repository.SaveProfessionalAsync(db.First, retry, ["margin", "mass"])).Success);
+        Assert.Equal(3, await db.Context.AnnotatedMedDatas.CountAsync(row => row.MedDataId == 1));
+
+        // The copies carry no timings, so the drawing-time figures count the outline once.
+        var answers = (await db.Queries.GetImageAsync(1))!.Answers;
+        Assert.Equal([null, "lesion", "lesion"], answers.OrderBy(answer => answer.Id).Select(answer => answer.OutlineCopiedFrom));
+        Assert.Equal([1200L], answers.Where(answer => answer.FirstDrawMs != null).Select(answer => answer.FirstDrawMs!.Value));
+
+        var files = await ReadArchiveAsync(await db.Export.CreateArchiveAsync(new ExportOptions()));
+        var csv = files["specialist_responses.csv"].Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        Assert.EndsWith(",OutlineCopiedFrom", csv[0]);
+        Assert.Equal(2, csv.Count(line => line.EndsWith(",lesion")));
+        Assert.Contains("OutlineCopiedFrom", files["README.txt"]);
+    }
+
+    [Fact]
+    public async Task SavingSeveralTermsIsAllOrNothing()
+    {
+        await using var db = await AdminDatabase.CreateAsync();
+        db.Context.MedDataKeywords.Add(new MedDataKeyword { MedDataId = 1, Keyword = "mass" });
+        await db.Context.SaveChangesAsync();
+        await db.AssignAsync(db.First);
+        async Task<int> Saved() => await db.Context.AnnotatedMedDatas.CountAsync(row => row.MedDataId == 1);
+
+        // Unknown, repeated or the term itself, or not an outline: refused, nothing saved.
+        Assert.False((await db.Repository.SaveProfessionalAsync(db.First, Answer("lesion"), ["tumour"])).Success);
+        Assert.False((await db.Repository.SaveProfessionalAsync(db.First, Answer("lesion"), ["margin", "margin"])).Success);
+        Assert.False((await db.Repository.SaveProfessionalAsync(db.First, Answer("lesion"), ["lesion"])).Success);
+        Assert.False((await db.Repository.SaveProfessionalAsync(db.First, Answer("lesion"), [" "])).Success);
+        var absent = new AnnotatedMedData { MedDataId = 1, ExtractedKeyword = "lesion", PressedButton = "Not Visible/Abstract", Timestamps = "(0,0)" };
+        Assert.False((await db.Repository.SaveProfessionalAsync(db.First, absent, ["margin"])).Success);
+        Assert.Equal(0, await Saved());
+
+        // A ticked term that already has an answer stops the whole save, and that answer stays as it was.
+        var margin = new AnnotatedMedData { MedDataId = 1, ExtractedKeyword = "margin", PressedButton = "Uncertain/Skip", Timestamps = "(0,0)" };
+        Assert.True((await db.Repository.SaveProfessionalAsync(db.First, margin)).Success);
+        var refused = await db.Repository.SaveProfessionalAsync(db.First, Answer("lesion"), ["mass", "margin"]);
+        Assert.False(refused.Success);
+        Assert.True(refused.Conflict);
+        Assert.Contains("margin", refused.Message);
+        Assert.Equal(1, await Saved());
+        Assert.Equal("Uncertain/Skip", (await db.Context.AnnotatedMedDatas.AsNoTracking().SingleAsync()).PressedButton);
+
+        // Another specialist's image can't be written through the list.
+        var other = await db.Repository.SaveProfessionalAsync(db.Second, Answer("lesion"), ["mass"]);
+        Assert.False(other.Success);
+        Assert.Equal(1, await Saved());
+    }
+
+    [Fact]
+    public async Task AnOutlineTakenFromASavedTermIsRecordedAndKeptThroughChanges()
+    {
+        await using var db = await AdminDatabase.CreateAsync();
+        await db.AssignAsync(db.First);
+        Assert.True((await db.Repository.SaveProfessionalAsync(db.First, Answer("lesion"))).Success);
+
+        // "Select from existing": margin starts from lesion's outline.
+        var copied = Answer("margin");
+        copied.OutlineCopiedFrom = "lesion";
+        Assert.True((await db.Repository.SaveProfessionalAsync(db.First, copied)).Success);
+        AnnotatedMedData Row(string term) => db.Context.AnnotatedMedDatas.AsNoTracking().Single(row => row.MedDataId == 1 && row.ExtractedKeyword == term);
+        Assert.Equal("lesion", Row("margin").OutlineCopiedFrom);
+
+        // A source that isn't a term of the image is refused; the term itself as source is ignored.
+        var wrong = Answer("margin");
+        wrong.OutlineCopiedFrom = "tumour";
+        Assert.False((await db.Repository.CorrectProfessionalAsync(db.First, wrong)).Success);
+        var self = Answer("lesion");
+        self.BoxCoordinates = Coordinates.Replace("[100,80],[10,80]", "[100,90],[10,90]");
+        self.OutlineCopiedFrom = "lesion";
+        Assert.True((await db.Repository.CorrectProfessionalAsync(db.First, self)).Success);
+        Assert.Null(Row("lesion").OutlineCopiedFrom);
+
+        // Redrawn by hand: the source goes, and the replaced version keeps it.
+        var redrawn = Answer("margin");
+        redrawn.BoxCoordinates = Coordinates.Replace("[10,20],[100,20],[100,80],[10,80]", "[12,22],[100,22],[100,80],[12,80]");
+        Assert.True((await db.Repository.CorrectProfessionalAsync(db.First, redrawn)).Success);
+        Assert.Null(Row("margin").OutlineCopiedFrom);
+        var revision = await db.Context.AnswerRevisions.AsNoTracking().SingleAsync(item => item.ExtractedKeyword == "margin");
+        Assert.Equal("lesion", revision.OutlineCopiedFrom);
+
+        // Only an outline can come from another term's outline.
+        var absent = new AnnotatedMedData { MedDataId = 1, ExtractedKeyword = "margin", PressedButton = "Not Visible/Abstract", OutlineCopiedFrom = "lesion" };
+        Assert.True((await db.Repository.CorrectProfessionalAsync(db.First, absent)).Success);
+        Assert.Null(Row("margin").OutlineCopiedFrom);
+
+        var files = await ReadArchiveAsync(await db.Export.CreateArchiveAsync(new ExportOptions()));
+        Assert.EndsWith(",OutlineCopiedFrom", files["answer_revisions.csv"].Split("\r\n")[0]);
+    }
+
     private static AnnotatedMedData Answer(string keyword, string? comment = null, int imageId = 1) => new()
     {
         MedDataId = imageId, ExtractedKeyword = keyword, PressedButton = "Save and Next Term", BoxCoordinates = Coordinates,

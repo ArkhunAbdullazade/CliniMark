@@ -102,7 +102,8 @@ public sealed record LockHolder(string UserId, string Name, string? Email, DateT
 
 public sealed record SpecialistAnswer(
     int Id, string? Keyword, string? Button, string? Coordinates, string? Comment, string? TechnicalProblem, long? FirstDrawMs, long? DrawingMs,
-    DateTime? CreatedAt, string? AnnotatorId, string AnnotatorName, bool SetComplete, IReadOnlyList<EarlierAnswer> Earlier);
+    DateTime? CreatedAt, string? AnnotatorId, string AnnotatorName, bool SetComplete, IReadOnlyList<EarlierAnswer> Earlier,
+    string? OutlineCopiedFrom = null);
 
 /// <summary>A version of a term answer that the specialist later changed on the image page, oldest first.</summary>
 public sealed record EarlierAnswer(string? Button, bool HadShapes, string? Comment, DateTime? SavedAt, DateTime ReplacedAt);

@@ -26,6 +26,10 @@ public class AnnotatedMedData
     public string? Comment { get; set; }
     // What went wrong technically while answering this term (image, tools, page), kept apart from clinical comments.
     public string? TechnicalProblem { get; set; }
+    // The term whose outline this answer's shapes started from, when the specialist reused one instead of drawing anew:
+    // the term it was drawn for when several were ticked and saved together, or the saved term chosen with "Select from
+    // existing" (possibly adjusted afterwards). Empty when the shapes were drawn for this term.
+    public string? OutlineCopiedFrom { get; set; }
     public DateTime? CreatedAt { get; set; }
 
     // UserData

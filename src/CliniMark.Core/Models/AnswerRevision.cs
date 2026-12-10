@@ -18,6 +18,7 @@ public class AnswerRevision
     public string? PressedButton { get; set; }
     public string? BoxCoordinates { get; set; }
     public string? Comment { get; set; }
+    public string? OutlineCopiedFrom { get; set; }
     // When the replaced version had been saved, and when it was replaced.
     public DateTime? SavedAt { get; set; }
     public DateTime RevisedAt { get; set; }

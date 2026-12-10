@@ -218,7 +218,7 @@ public sealed class AdminQueryService
                 var (first, drawing) = ResponseTimings.Parse(answer.Timestamps);
                 return new SpecialistAnswer(answer.Id, answer.ExtractedKeyword, answer.PressedButton, answer.BoxCoordinates, answer.Comment, answer.TechnicalProblem,
                     first, drawing, answer.CreatedAt, person?.Id, person?.DisplayName ?? "Removed account", complete.Contains(person?.Id),
-                    earlier.GetValueOrDefault(answer.Id) ?? []);
+                    earlier.GetValueOrDefault(answer.Id) ?? [], answer.OutlineCopiedFrom);
             }).ToList(),
             sets,
             groups.Select(group =>

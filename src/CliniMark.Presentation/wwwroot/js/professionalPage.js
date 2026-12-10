@@ -101,7 +101,7 @@ document.addEventListener("DOMContentLoaded", () => {
   window.canvasManager = manager;
   manager.onInspectionChange = inspectionChanged;
   if (status?.dataset.state === "error") showStatus(status.textContent, "error");
-  const tools = manager.createTools(document.getElementById("image-container"), {custom: true});
+  const tools = manager.createTools(document.getElementById("image-container"), {custom: true, copy: true});
   tools.rectButton.addEventListener("click", () => manager.switchMode("rectangle"));
   tools.freehandButton.addEventListener("click", () => manager.switchMode("freehand"));
   tools.customButton?.addEventListener("click", () => manager.switchMode("custom"));
@@ -161,6 +161,8 @@ document.addEventListener("DOMContentLoaded", () => {
   // reviewIndex is the saved term opened to change it (-1: none), and whether its shapes were touched.
   let history = [], currentIndex = -1, reviewIndex = -1;
   let opened = null, shapesTouched = false;
+  // The term whose outline the shapes in hand started from ("Select from existing"), saved as OutlineCopiedFrom.
+  let outlineSource = null;
   let historyLoaded = false, historyLoading = false;
   let started = Date.now(), firstDraw = 0;
   window.setAnnotationStartTime = () => { if (!firstDraw) firstDraw = Date.now(); };
@@ -218,12 +220,36 @@ document.addEventListener("DOMContentLoaded", () => {
     if (savedSection) savedSection.hidden = count === 0;
     if (savedCount) savedCount.textContent = `${count} of ${terms.length}`;
   }
+  // One outline for several terms (sharedOutlines.js): "Select from existing" beside the tools, and "Same outline also
+  // fits" in the right column. Absent in some tests.
+  const outlines = window.setupSharedOutlines?.({
+    copyWrap: tools.copyWrap, copyButton: tools.copyButton,
+    section: document.getElementById("also-terms"), list: document.getElementById("also-items"),
+    labels: terms.map((term, i) => term.textContent.trim() || termName(i)),
+    onPick: i => copyOutline(i),
+    onChange: () => {
+      buttons();
+      if (reviewIndex === -1 && dirty && !saving) showStatus(unsavedMessage(), "unsaved");
+    }
+  });
+  const alsoNames = () => (outlines?.alsoFor() || []).map(termName);
+  const unsavedMessage = () => {
+    const also = alsoNames();
+    if (also.length) return `Unsaved changes. Select ${next.textContent} to save this outline for ${window.SharedOutlines.joinNames([termName(currentIndex), ...also])}.`;
+    return outlines?.othersOpen()
+      ? "Unsaved changes. Select Save and Next Term to save this term. If the same outline also fits other terms, tick them on the right."
+      : "Unsaved changes. Select Save and Next Term to save this term.";
+  };
   // A saved term that is open has changes when its shapes were touched or its comment differs from the saved one.
   const changed = () => reviewIndex !== -1 && opened !== null && shapesTouched;
   function buttons() {
     const changing = initialized && reviewIndex !== -1;
     const complete = initialized && currentIndex === -1 && !changing;
-    next.textContent = changing ? "Save changes" : complete ? "Next Image" : "Save and Next Term";
+    const inHand = changing ? reviewIndex : complete ? -1 : currentIndex;
+    outlines?.update({records: terms.map((_, i) => saved(i) || null), inHand, current: changing ? -1 : inHand,
+      drawn: manager.annotations.length > 0, enabled: !released && initialized && manager.ready && !saving && inHand !== -1});
+    const also = outlines?.alsoFor().length || 0;
+    next.textContent = changing ? "Save changes" : complete ? "Next Image" : also ? `Save for ${also + 1} terms` : "Save and Next Term";
     next.disabled = released || saving || !initialized || !manager.ready || (complete ? labels?.complete() === false
       : !manager.annotations.length || manager.currentAction !== "none" || (changing && !changed()));
     skip.disabled = absent.disabled = released || saving || !initialized || !manager.ready || complete || manager.annotations.length > 0;
@@ -244,6 +270,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const row = saved(i);
       term.classList.add(row ? row.pressedButton === "Save and Next Term" ? "annotated_keyword" : "skipped_keyword" : i === currentIndex ? "current_keyword" : "not_annotated_keyword");
       term.classList.toggle("changing_keyword", i === reviewIndex);
+      term.classList.toggle("also_keyword", outlines?.isTicked(i) === true);
       // Lifts on hover only where selecting does something: a saved term not already open, or the current term while
       // a saved one is open (it goes back).
       term.classList.toggle("keyword-clickable", !released && initialized && manager.ready && !saving
@@ -265,7 +292,8 @@ document.addEventListener("DOMContentLoaded", () => {
       : `It was saved as ${record?.pressedButton}. Draw shapes to annotate it, or choose the other answer.`} ${reviewNext()}`;
   };
   function showCurrent() {
-    reviewIndex = -1; opened = null; shapesTouched = false;
+    reviewIndex = -1; opened = null; shapesTouched = false; outlineSource = null;
+    outlines?.clear();
     manager.resetAnnotation(); dirty = false;
     currentIndex = pendingIndex(); started = Date.now(); firstDraw = 0;
     buttons();
@@ -324,7 +352,9 @@ document.addEventListener("DOMContentLoaded", () => {
   manager.onAnnotationsChange = () => {
     // Loading saved shapes doesn't come through here, so on an opened saved term this is always the specialist's change.
     if (reviewIndex !== -1 && !manager.readOnly) shapesTouched = true;
-    if (!manager.readOnly && initialized) draftChanged("Unsaved changes. Select Save and Next Term to save this term.");
+    // With every shape removed, the shapes no longer come from another term's outline.
+    if (!manager.annotations.length) outlineSource = null;
+    if (!manager.readOnly && initialized) draftChanged(unsavedMessage());
     buttons();
   };
   // Active time on this image, for the study team (imageTimer.js).
@@ -370,8 +400,25 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     reviewIndex = i;
     opened = {};
+    outlineSource = record.outlineCopiedFrom || null;
     buttons();
     showStatus(changePrompt());
+  }
+
+  // "Select from existing": the outline saved for term i goes onto the term in hand (the current one, or the saved
+  // one open to change), replacing what is drawn there after asking. It is then adjusted and saved as usual.
+  function copyOutline(i) {
+    const record = saved(i), inHand = reviewIndex !== -1 ? reviewIndex : currentIndex;
+    if (!record?.boxCoordinates || inHand === -1 || i === inHand || released || saving || !initialized || !manager.ready || manager.readOnly) return;
+    if (manager.annotations.length && !confirm(`Replace the shapes on ${termName(inHand)} with the outline of ${termName(i)}?`)) return;
+    try { manager.loadCoordinates(record.boxCoordinates); }
+    catch (error) { showStatus(`The outline of ${termName(i)} can't be used here. ${error.message}`, "error"); return; }
+    if (["zoom", "custom"].includes(manager.currentMode)) manager.switchMode?.("rectangle");
+    window.setAnnotationStartTime?.();
+    // Loading shapes doesn't report a change by itself; this marks the term as changed, as drawing would.
+    manager.onAnnotationsChange?.();
+    outlineSource = termName(i);
+    showStatus(`The outline of ${termName(i)} is on ${termName(inHand)}. Adjust it if needed, then select ${next.textContent}.`, "unsaved");
   }
 
   // Saves the open saved term with its new shapes and answer (the server keeps the version it replaces). A comment saved
@@ -387,11 +434,12 @@ document.addEventListener("DOMContentLoaded", () => {
     if (action === record.pressedButton && coordinates === (record.boxCoordinates || "")) {
       showCurrent(); return;
     }
-    const payload = {Id: assignmentId, BoxCoordinates: coordinates, ExtractedKeyword: termName(i), PressedButton: action, Comment: comment};
+    const copiedFrom = action !== "Save and Next Term" ? null : shapesTouched ? outlineSource : record.outlineCopiedFrom || null;
+    const payload = {Id: assignmentId, BoxCoordinates: coordinates, ExtractedKeyword: termName(i), PressedButton: action, Comment: comment, ...(copiedFrom ? {CopiedFrom: copiedFrom} : {})};
     saving = true; buttons(); showStatus("Saving your changes… keep this page open.", "saving");
     try {
       await request("/MedData/CorrectAnnotatedMedData", {method: "POST", body: JSON.stringify(payload)});
-      Object.assign(record, {boxCoordinates: coordinates, pressedButton: action, comment});
+      Object.assign(record, {boxCoordinates: coordinates, pressedButton: action, comment, outlineCopiedFrom: copiedFrom});
       saving = false; showCurrent();
       showStatus(`Your changes to ${termName(i)} are saved. ${prompt()}`);
     } catch (error) { requestFailed(`Changing ${payload.ExtractedKeyword}`, error); saving = false; buttons(); showStatus(error.message, "error"); lockLost(error); }
@@ -403,15 +451,22 @@ document.addEventListener("DOMContentLoaded", () => {
     try { if (action === "Save and Next Term") coordinates = manager.getAllAnnotationsJSON(); }
     catch (error) { showStatus(error.message, "error"); return; }
     const elapsed = firstDraw ? `(${Math.max(0,firstDraw-started)},${Math.max(0,Date.now()-firstDraw)})` : "(0,0)";
-    const payload = {Id:assignmentId,BoxCoordinates:coordinates,ExtractedKeyword:termName(currentIndex),PressedButton:action,Comment:"",TechnicalProblem:problem.value.trim(),Timestamps:elapsed};
-    saving = true; buttons(); showStatus("Saving… keep this page open.", "saving");
+    const drawn = action === "Save and Next Term";
+    // Other terms ticked under "Same outline also fits" get the same outline, saved in the same request.
+    const also = drawn ? alsoNames() : [];
+    const payload = {Id:assignmentId,BoxCoordinates:coordinates,ExtractedKeyword:termName(currentIndex),PressedButton:action,Comment:"",TechnicalProblem:problem.value.trim(),Timestamps:elapsed,
+      ...(drawn && outlineSource ? {CopiedFrom: outlineSource} : {}), ...(also.length ? {AlsoFor: also} : {})};
+    saving = true; buttons(); showStatus(also.length ? `Saving the outline for ${also.length + 1} terms… keep this page open.` : "Saving… keep this page open.", "saving");
     try {
       await request("/MedData/ProcessAnnotatedMedData", {method:"POST",body:JSON.stringify(payload)});
-      history.push({extractedKeyword:payload.ExtractedKeyword,boxCoordinates:coordinates,pressedButton:action,comment:payload.Comment,technicalProblem:payload.TechnicalProblem});
+      history.push({extractedKeyword:payload.ExtractedKeyword,boxCoordinates:coordinates,pressedButton:action,comment:payload.Comment,technicalProblem:payload.TechnicalProblem,outlineCopiedFrom:payload.CopiedFrom || null});
+      for (const name of also)
+        history.push({extractedKeyword:name,boxCoordinates:coordinates,pressedButton:action,comment:"",technicalProblem:"",outlineCopiedFrom:payload.ExtractedKeyword});
       window.hasAnnotatedCurrentImage = true;
       // The problem report went with this answer, so the box starts empty for the next term.
       problem.value = ""; problem.dispatchEvent(new Event("input", {bubbles: true}));
       saving = false; showCurrent();
+      if (also.length) showStatus(`The outline is saved for ${window.SharedOutlines.joinNames([payload.ExtractedKeyword, ...also])}. ${prompt()}`);
     } catch (error) { requestFailed(`Saving ${payload.ExtractedKeyword}`, error); saving = false; buttons(); showStatus(error.message, "error"); lockLost(error); }
   }
   // A conflict may mean the image was released, so confirm it now rather than at the next check.

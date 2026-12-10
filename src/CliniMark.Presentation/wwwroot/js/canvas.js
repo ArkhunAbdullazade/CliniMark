@@ -186,7 +186,7 @@ class CanvasManager {
     }
   
     // Tool creation and management
-    createTools(imageContainer, { custom = false } = {}) {
+    createTools(imageContainer, { custom = false, copy = false } = {}) {
       const toolsContainer = document.createElement("div");
       toolsContainer.className = "tools-container";
       toolsContainer.style.position = "fixed";
@@ -208,9 +208,31 @@ class CanvasManager {
       toolsContainer.appendChild(freehandButton);
       if (customButton) toolsContainer.appendChild(customButton);
       toolsContainer.appendChild(zoomButton);
+
+      // Specialist page: "Select from existing" sits just right of the strip, level with the gap between the first two
+      // tools. Its list of outlined terms (sharedOutlines.js) opens on hover or click.
+      let copyWrap = null, copyButton = null;
+      if (copy) {
+        copyWrap = document.createElement("div");
+        copyWrap.className = "copy-outline";
+        copyButton = document.createElement("button");
+        copyButton.type = "button";
+        copyButton.id = "copyOutlineButton";
+        copyButton.className = "tool-button copy-outline-button";
+        copyButton.setAttribute("aria-label", "Select from existing");
+        copyButton.setAttribute("aria-haspopup", "menu");
+        copyButton.setAttribute("aria-expanded", "false");
+        const icon = document.createElement("i");
+        icon.className = "bi bi-copy";
+        icon.setAttribute("aria-hidden", "true");
+        copyButton.appendChild(icon);
+        copyWrap.appendChild(copyButton);
+        toolsContainer.appendChild(copyWrap);
+      }
       
       document.body.appendChild(toolsContainer);
       this.toolsContainer = toolsContainer;
+      this.copyWrap = copyWrap;
   
       this.rectButton = rectButton;
       this.freehandButton = freehandButton;
@@ -218,7 +240,8 @@ class CanvasManager {
       this.zoomButton = zoomButton;
   
       this.updateToolsPosition(imageContainer);
-      return custom ? { rectButton, freehandButton, customButton, zoomButton } : { rectButton, freehandButton, zoomButton };
+      const tools = custom ? { rectButton, freehandButton, customButton, zoomButton } : { rectButton, freehandButton, zoomButton };
+      return copy ? { ...tools, copyWrap, copyButton } : tools;
     }
   
     createToolButton(type, iconSrc, title, isActive, description = "") {
@@ -252,10 +275,16 @@ class CanvasManager {
       // Position the tools container with a larger margin of 15px
       // and vertically centered with the canvas
       this.toolsContainer.style.position = "fixed";
-      this.toolsContainer.style.left = Math.min(canvasRect.right + 5, window.innerWidth - this.toolsContainer.offsetWidth - 6) + "px";
+      this.toolsContainer.style.left = Math.min(canvasRect.right + 5, window.innerWidth - this.toolsWidth() - 6) + "px";
       this.toolsContainer.style.top = Math.max(6, canvasRect.top + (canvasRect.height / 2) - (this.toolsContainer.offsetHeight / 2)) + "px";
     }
   
+    // The strip's width, plus the "Select from existing" button beside it on the specialist page.
+    toolsWidth() {
+      if (!this.toolsContainer) return 0;
+      return this.toolsContainer.offsetWidth + (this.copyWrap ? (this.copyWrap.offsetWidth || 38) + 6 : 0);
+    }
+
     // Mode switching
     switchMode(newMode) {
       // Do nothing if trying to switch to the same mode
@@ -811,7 +840,7 @@ class CanvasManager {
       const column = imageContainer.closest(".left-column");
       const viewport = imageContainer.closest(".image-viewport");
       // The tool strip sits just right of the centred image, so keep its width (plus a gap) free on both sides.
-      const toolRoom = this.toolsContainer ? 2 * (this.toolsContainer.offsetWidth + 6) : 0;
+      const toolRoom = this.toolsContainer ? 2 * (this.toolsWidth() + 6) : 0;
       const availableWidth = Math.max(1, (viewport ? viewport.clientWidth : column ? column.clientWidth : window.innerWidth - 80) - 8 - toolRoom);
       // The buttons sit inside the viewport directly under the image, so their row is kept free below it.
       const buttons = viewport?.querySelector?.(".buttons-section");

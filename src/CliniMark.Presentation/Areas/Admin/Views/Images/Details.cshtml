@@ -186,6 +186,10 @@
                             <td class="fw-semibold">@answer.Keyword</td>
                             <td>
                                 <span class="answer @AdminUi.ButtonClass(answer.Button)"><i class="bi @AdminUi.ButtonIcon(answer.Button)" aria-hidden="true"></i>@AdminUi.ButtonLabel(answer.Button)</span>
+                                @if (!string.IsNullOrWhiteSpace(answer.OutlineCopiedFrom))
+                                {
+                                    <div class="outline-copied small muted"><i class="bi bi-copy" aria-hidden="true"></i> Outline from “@answer.OutlineCopiedFrom”</div>
+                                }
                                 @if (answer.Earlier.Count > 0)
                                 {
                                     <details class="answer-history">

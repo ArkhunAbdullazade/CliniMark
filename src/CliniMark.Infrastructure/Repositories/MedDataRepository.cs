@@ -131,9 +131,20 @@ public class MedDataRepository : IMedDataRepository
     public async Task<IEnumerable<string?>> GetKeywordsByMedDataIdAsync(int id) =>
         (await KeywordListAsync(id)).Cast<string?>();
 
-    public async Task<AnnotationSaveResult> SaveProfessionalAsync(User user, AnnotatedMedData annotation)
+    /// <summary>
+    /// Saves a specialist's answer for one term. With <paramref name="alsoFor"/> (an outline only), the same shapes are
+    /// saved for those other terms of the image too, in the same transaction: each gets its own answer with no timings,
+    /// no comment or problem report, and OutlineCopiedFrom naming the term they were drawn for. Either every term is saved
+    /// or none is, and a term that already has a different answer stops the whole save.
+    /// </summary>
+    public async Task<AnnotationSaveResult> SaveProfessionalAsync(User user, AnnotatedMedData annotation, IReadOnlyList<string>? alsoFor = null)
     {
         if (CheckAnswer(user, annotation, out var keyword) is { } invalid) return invalid;
+        var others = (alsoFor ?? []).Select(term => term?.Trim() ?? "").ToList();
+        if (others.Count > 0 && annotation.PressedButton != "Save and Next Term")
+            return Failure("Only an outline can be saved for several terms.");
+        if (others.Any(term => term.Length == 0 || term == keyword) || others.Distinct().Count() != others.Count)
+            return Failure("Choose each other term once, and not the term being saved.");
 
         await using var transaction = await BeginWorkflowAsync();
         var source = await context.MedDatas.FindAsync(annotation.MedDataId);
@@ -141,6 +152,8 @@ public class MedDataRepository : IMedDataRepository
             return Failure("This image does not match your selected filters.", true);
         var keywords = await KeywordListAsync(source.Id);
         if (!keywords.Contains(keyword))
+            return Failure("This term does not belong to the selected image.");
+        if (others.Any(term => !keywords.Contains(term)) || (annotation.OutlineCopiedFrom is { } from && !keywords.Contains(from)))
             return Failure("This term does not belong to the selected image.");
         var existing = await context.AnnotatedMedDatas.Where(item => item.MedDataId == source.Id
                 && item.Email == user.Email && item.ExtractedKeyword == keyword)
@@ -158,15 +171,32 @@ public class MedDataRepository : IMedDataRepository
                 return new(true);
             return Failure("This term already has a saved response. Reload to see the saved work; it was not overwritten.", true);
         }
+        var answeredOthers = others.Count == 0 ? [] : await context.AnnotatedMedDatas.AsNoTracking()
+            .Where(item => item.MedDataId == source.Id && item.Email == user.Email && others.Contains(item.ExtractedKeyword!))
+            .Select(item => item.ExtractedKeyword).Distinct().ToListAsync();
+        if (answeredOthers.Count > 0)
+            return Failure($"{answeredOthers[0]} already has a saved answer, so nothing was saved. Reload to see your saved work.", true);
 
         if (annotation.PressedButton == "Save and Next Term" &&
             !await DimensionsAgreeAsync(source.Id, [annotation.BoxCoordinates!]))
             return Failure("The image dimensions differ from earlier annotations. Stop and ask the research administrator to check the source image.", true);
 
+        var now = DateTime.UtcNow;
         annotation.ExtractedKeyword = keyword;
-        annotation.CreatedAt = DateTime.UtcNow;
+        annotation.CreatedAt = now;
         CopySourceAndResearcher(source, user, annotation);
         await context.AnnotatedMedDatas.AddAsync(annotation);
+        foreach (var term in others)
+        {
+            var copy = new AnnotatedMedData
+            {
+                MedDataId = source.Id, ExtractedKeyword = term, PressedButton = annotation.PressedButton,
+                BoxCoordinates = annotation.BoxCoordinates, PixelMask = annotation.PixelMask, Comment = "", TechnicalProblem = "",
+                Timestamps = "(0,0)", OutlineCopiedFrom = keyword, CreatedAt = now
+            };
+            CopySourceAndResearcher(source, user, copy);
+            await context.AnnotatedMedDatas.AddAsync(copy);
+        }
         await context.SaveChangesAsync();
         source.KeywordStates = await BuildKeywordStatesAsync(source.Id, user.Email);
         await context.SaveChangesAsync();
@@ -189,7 +219,7 @@ public class MedDataRepository : IMedDataRepository
         if (source == null || !UserFilters(user).Matches(source))
             return Failure("This image does not match your selected filters.", true);
         var keywords = await KeywordListAsync(source.Id);
-        if (!keywords.Contains(keyword))
+        if (!keywords.Contains(keyword) || (annotation.OutlineCopiedFrom is { } from && !keywords.Contains(from)))
             return Failure("This term does not belong to the selected image.");
         var answer = await context.AnnotatedMedDatas.Where(item => item.MedDataId == source.Id
                 && item.Email == user.Email && item.ExtractedKeyword == keyword)
@@ -211,12 +241,13 @@ public class MedDataRepository : IMedDataRepository
         {
             AnswerId = answer.Id, MedDataId = source.Id, UserId = user.Id, ExtractedKeyword = answer.ExtractedKeyword,
             PressedButton = answer.PressedButton, BoxCoordinates = answer.BoxCoordinates, Comment = answer.Comment,
-            SavedAt = lastChange ?? answer.CreatedAt, RevisedAt = now
+            OutlineCopiedFrom = answer.OutlineCopiedFrom, SavedAt = lastChange ?? answer.CreatedAt, RevisedAt = now
         });
         answer.PressedButton = annotation.PressedButton;
         answer.BoxCoordinates = annotation.PressedButton == "Save and Next Term" ? annotation.BoxCoordinates : "";
         answer.PixelMask = annotation.PixelMask;
         answer.Comment = annotation.Comment ?? "";
+        answer.OutlineCopiedFrom = annotation.OutlineCopiedFrom;
         await context.SaveChangesAsync();
         source.KeywordStates = await BuildKeywordStatesAsync(source.Id, user.Email);
         await context.SaveChangesAsync();
@@ -235,6 +266,9 @@ public class MedDataRepository : IMedDataRepository
             return Failure("Choose a valid term and keep comments and problem reports below 4,000 characters.");
         if (annotation.PressedButton is not ("Save and Next Term" or "Uncertain/Skip" or "Not Visible/Abstract"))
             return Failure("Choose a valid annotation response.");
+        // Only an outline can come from another term's outline, and never from its own.
+        annotation.OutlineCopiedFrom = annotation.OutlineCopiedFrom?.Trim() is { Length: > 0 } from
+            && annotation.PressedButton == "Save and Next Term" && from != keyword ? from : null;
         if (annotation.PressedButton == "Save and Next Term")
         {
             if (!AnnotationCoordinates.TryValidate(annotation.BoxCoordinates, out var error))
@@ -693,12 +727,12 @@ public class MedDataRepository : IMedDataRepository
     {
         var work = new Dictionary<string, object?>
         {
-            ["answers"] = answers.Select(item => new { item.ExtractedKeyword, item.PressedButton, item.BoxCoordinates, item.PixelMask, item.Comment, item.TechnicalProblem, item.Timestamps, item.CreatedAt }),
+            ["answers"] = answers.Select(item => new { item.ExtractedKeyword, item.PressedButton, item.BoxCoordinates, item.PixelMask, item.Comment, item.TechnicalProblem, item.Timestamps, item.OutlineCopiedFrom, item.CreatedAt }),
             ["customs"] = customs.Select(item => new { item.Term, item.Coordinates, item.PixelMask, item.CreatedAt }),
             ["checks"] = checks.Select(item => new { item.Field, item.ShownValue, item.Verdict, item.CorrectedValue, item.IsNewValue, item.UpdatedAt })
         };
         if (revisions.Count > 0)
-            work["revisions"] = revisions.Select(item => new { item.ExtractedKeyword, item.PressedButton, item.BoxCoordinates, item.Comment, item.SavedAt, item.RevisedAt });
+            work["revisions"] = revisions.Select(item => new { item.ExtractedKeyword, item.PressedButton, item.BoxCoordinates, item.Comment, item.OutlineCopiedFrom, item.SavedAt, item.RevisedAt });
         if (imageComment != null)
             work["imageComment"] = new { imageComment.Text, imageComment.CreatedAt, imageComment.UpdatedAt };
         return work;

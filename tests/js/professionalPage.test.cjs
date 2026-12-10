@@ -7,6 +7,13 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname,
   '../../src/CliniMark.Presentation/wwwroot/js/professionalPage.js'), 'utf8');
 
+// The pure helpers of sharedOutlines.js (the page itself gets a fake setupSharedOutlines in the tests that need it).
+const sharedOutlineHelpers = (() => {
+  const context = {window: {}};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../src/CliniMark.Presentation/wwwroot/js/sharedOutlines.js'), 'utf8'), context);
+  return context.window.SharedOutlines;
+})();
+
 // Browser events the page sends: failed requests go to problemReport.js, inputs refresh the note dots.
 class FakeEvent { constructor(type, init = {}) { this.type = type; this.detail = init.detail; } }
 
@@ -71,7 +78,7 @@ async function page(occurrences, expectedCount, options = {}) {
   const requestErrors = [], confirms = [], reloads = [];
   const context = {
     window: {annotatedMedData: options.noImage ? undefined : {id: 1}, addEventListener(name, callback) { events[name] = callback; }, watchAssignment: options.watch,
-      setupMetadataCheck: options.labels},
+      setupMetadataCheck: options.labels, setupSharedOutlines: options.outlines, SharedOutlines: sharedOutlineHelpers},
     CustomEvent: FakeEvent, Event: FakeEvent,
     document: {
       dispatchEvent: event => { if (event.type === 'annotationrequesterror') requestErrors.push(event.detail); },
@@ -791,3 +798,107 @@ test('a saved comment comes back when the page opens again, also while terms are
   await elements['comment-save'].click();
   assert.equal(imageComments(calls).length, 0);
 });
+
+// A stand-in for sharedOutlines.js: the test sets the ticked terms and calls onPick like the list would.
+function fakeOutlines() {
+  const state = {ticked: [], updates: [], cleared: 0};
+  state.setup = args => {
+    state.args = args;
+    return {
+      update(next) { state.updates.push(next); },
+      alsoFor: () => state.ticked,
+      isTicked: index => state.ticked.includes(index),
+      othersOpen: () => true,
+      clear() { state.cleared++; state.ticked = []; },
+      close() {}
+    };
+  };
+  return state;
+}
+
+test('ticked terms are saved with the outline in one request and count as saved', async () => {
+  const terms = ['mass', 'rim', 'cyst', 'lesion'].map(name => new Element(name, name));
+  const outlines = fakeOutlines();
+  const {elements, calls, manager} = await page(terms, 4, {outlines: outlines.setup});
+  assert.deepEqual(Array.from(outlines.args.labels), ['mass', 'rim', 'cyst', 'lesion']);
+  const last = outlines.updates.at(-1);
+  assert.equal(last.inHand, 0);
+  assert.equal(last.current, 0);
+  assert.equal(last.drawn, false);
+
+  manager.annotations = [{syntheticShape: true}];
+  manager.onAnnotationsChange();
+  assert.equal(outlines.updates.at(-1).drawn, true);
+  assert.match(elements['annotation-status'].textContent, /tick them on the right/);
+  outlines.ticked = [1, 3];
+  outlines.args.onChange();
+  assert.equal(elements['next-button'].textContent, 'Save for 3 terms');
+  assert.equal(terms[1].classList.contains('also_keyword'), true);
+  assert.equal(terms[2].classList.contains('also_keyword'), false);
+  assert.match(elements['annotation-status'].textContent, /save this outline for mass, rim and lesion/);
+
+  await elements['next-button'].click();
+  const save = JSON.parse(calls.find(call => call.url === '/MedData/ProcessAnnotatedMedData').body);
+  assert.deepEqual(Array.from(save.AlsoFor), ['rim', 'lesion']);
+  assert.equal(save.ExtractedKeyword, 'mass');
+  assert.equal('CopiedFrom' in save, false, 'Drawn for this term, so no source');
+  assert.equal(terms[1].classList.contains('annotated_keyword'), true);
+  assert.equal(terms[3].classList.contains('annotated_keyword'), true);
+  assert.equal(terms[2].classList.contains('current_keyword'), true, 'The first unticked term is next');
+  assert.match(elements['annotation-status'].textContent, /The outline is saved for mass, rim and lesion\./);
+  assert.ok(outlines.cleared > 0, 'The ticks start empty for the next term');
+  assert.equal(elements['next-button'].textContent, 'Save and Next Term');
+
+  // An answer that isn't an outline never takes the ticked terms along.
+  outlines.ticked = [3];
+  await elements['not-present-button'].click();
+  const skipped = JSON.parse(calls.filter(call => call.url === '/MedData/ProcessAnnotatedMedData').at(-1).body);
+  assert.equal(skipped.ExtractedKeyword, 'cyst');
+  assert.equal('AlsoFor' in skipped, false);
+});
+
+test('Select from existing puts a saved outline on the term in hand and records where it came from', async () => {
+  const terms = ['mass', 'rim', 'cyst'].map(name => new Element(name, name));
+  const outlines = fakeOutlines();
+  const {elements, calls, manager, confirms} = await page(terms, 3, {outlines: outlines.setup});
+  manager.annotations = [{syntheticShape: true}];
+  manager.onAnnotationsChange();
+  await elements['next-button'].click();
+  assert.equal(outlines.updates.at(-1).records[0].pressedButton, 'Save and Next Term');
+
+  // rim is in hand: take mass's outline, after asking because something is already drawn.
+  manager.annotations = [{drawnByHand: true}];
+  manager.onAnnotationsChange();
+  outlines.args.onPick(0);
+  assert.equal(confirms.length, 1);
+  assert.match(confirms[0], /Replace the shapes on rim with the outline of mass/);
+  assert.equal(manager.loaded, 'synthetic image-coordinate envelope');
+  assert.match(elements['annotation-status'].textContent, /The outline of mass is on rim/);
+  await elements['next-button'].click();
+  const rim = JSON.parse(calls.filter(call => call.url === '/MedData/ProcessAnnotatedMedData').at(-1).body);
+  assert.equal(rim.ExtractedKeyword, 'rim');
+  assert.equal(rim.CopiedFrom, 'mass');
+
+  // Removing every shape drops the source: cyst is drawn by hand after a copy was taken back.
+  outlines.args.onPick(0);
+  manager.annotations = [];
+  manager.onAnnotationsChange();
+  manager.annotations = [{drawnByHand: true}];
+  manager.onAnnotationsChange();
+  await elements['next-button'].click();
+  const cyst = JSON.parse(calls.filter(call => call.url === '/MedData/ProcessAnnotatedMedData').at(-1).body);
+  assert.equal(cyst.ExtractedKeyword, 'cyst');
+  assert.equal('CopiedFrom' in cyst, false);
+
+  // Changing rim: its source stays while its shapes are untouched, and a new copy replaces it.
+  await terms[1].click();
+  assert.equal(outlines.updates.at(-1).inHand, 1);
+  assert.equal(outlines.updates.at(-1).current, -1, 'No ticking while a saved term is open');
+  outlines.args.onPick(2);
+  manager.getAllAnnotationsJSON = () => 'synthetic outline taken from cyst';
+  await elements['next-button'].click();
+  const change = JSON.parse(calls.find(call => call.url === '/MedData/CorrectAnnotatedMedData').body);
+  assert.equal(change.ExtractedKeyword, 'rim');
+  assert.equal(change.CopiedFrom, 'cyst');
+});
+
