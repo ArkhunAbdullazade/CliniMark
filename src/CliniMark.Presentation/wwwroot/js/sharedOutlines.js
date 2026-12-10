@@ -3,16 +3,19 @@
 // One outline for several terms on the specialist page (the researcher's requests, 2026-12-10). A single green button
 // heads the drawing tools, the size of the tools, with its name always shown beside it (as a tool's name shows on
 // hover). It does one of two things, depending on what is on the image:
-// - Nothing drawn for the term in hand: "Same annotation as…" lists the terms already outlined on this image. Choosing
+// - Nothing drawn for the term in hand: "Same as…" lists the terms already outlined on this image. Choosing
 //   one puts its outline on the term in hand, to adjust and save as usual.
-// - Shapes drawn: "Apply same annotation to…" lists the terms with no answer yet. Those ticked are saved with the term
+// - Shapes drawn: "Apply to…" lists the terms with no answer yet. Those ticked are saved with the term
 //   in hand when it is saved, each as its own answer that can still be changed one by one like any saved term.
 // Its name changes as soon as the first shape is drawn or the last one removed; the list opens under the name, clear of
 // the tools, on hover or click.
 // professionalPage.js owns the terms and the saving; this file shows the choices and reports what was chosen.
 (() => {
   const DRAWN = "Save and Next Term";
-  const NAMES = {copy: "Same annotation as…", apply: "Apply same annotation to…"};
+  const NAMES = {copy: "Same as…", apply: "Apply to…"};
+  // What each does, for screen readers (the short name is what is shown).
+  const DESCRIPTIONS = {copy: "Put the annotation of a term already outlined on this image on this term.",
+    apply: "Save this annotation for other terms of this image too."};
 
   // Saved terms with an outline that the term in hand could reuse, in the order of the text.
   function copyChoices(records, inHand) {
@@ -141,6 +144,7 @@
       const name = NAMES[mode()];
       if (nameText) nameText.textContent = name;
       copyButton.setAttribute("aria-label", name);
+      copyButton.setAttribute("aria-description", DESCRIPTIONS[mode()]);
       copyButton.dataset.mode = mode();
       copyButton.setAttribute("aria-disabled", String(!choices().length));
       const others = tickedNow().length;

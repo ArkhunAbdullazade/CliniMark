@@ -519,3 +519,9 @@ Decisions for the third version: the button heads the tool strip, the tools cent
 > If not, which repo you are updating with all our CliniMark work?
 
 Decisions for the fourth version: the button is the size of the other tools, icon only, at the top of the strip; its full name is always shown beside it in the style of a tool's name on hover (green), changing with whether something is drawn; room is kept for the longer name, so the image moves left rather than the name covering the right-hand column, and shrinks only on windows narrower than about 1,100 px; the list opens under the name, clear of the tools; test site first. (The second point was a question, answered in the conversation: this repository.)
+
+**2026-12-10 21:59 UTC** (after trying the fourth version on the test site)
+
+> all good, but button is too long, make it shorted (replace text to "Same as...", and "Apply to...", and make the drop down list appear upon hovering and clickin on the entire green area (button icon + text), not only the icon itself. Implement these and go live directly, no testing needed.
+
+Decisions for the released version: the names "Same as…" and "Apply to…" (screen readers also hear what each does); the whole green area, icon and name, opens the list on hover or click; released straight to live as asked, without a test-site round (the automated tests still ran).

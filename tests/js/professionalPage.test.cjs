@@ -855,7 +855,7 @@ test('ticked terms are saved with the outline in one request and count as saved'
   assert.equal('AlsoFor' in skipped, false);
 });
 
-test('Same annotation as… puts a saved outline on the term in hand and records where it came from', async () => {
+test('Same as… puts a saved outline on the term in hand and records where it came from', async () => {
   const terms = ['mass', 'rim', 'cyst'].map(name => new Element(name, name));
   const outlines = fakeOutlines();
   const {elements, calls, manager, confirms} = await page(terms, 3, {outlines: outlines.setup});

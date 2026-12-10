@@ -161,7 +161,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // reviewIndex is the saved term opened to change it (-1: none), and whether its shapes were touched.
   let history = [], currentIndex = -1, reviewIndex = -1;
   let opened = null, shapesTouched = false;
-  // The term whose outline the shapes in hand started from ("Same annotation as…"), saved as OutlineCopiedFrom.
+  // The term whose outline the shapes in hand started from ("Same as…"), saved as OutlineCopiedFrom.
   let outlineSource = null;
   let historyLoaded = false, historyLoading = false;
   let started = Date.now(), firstDraw = 0;
@@ -221,7 +221,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (savedCount) savedCount.textContent = `${count} of ${terms.length}`;
   }
   // One outline for several terms (sharedOutlines.js): the green button heading the tools. With nothing drawn it offers
-  // "Same annotation as…" (an outlined term's shapes); with shapes drawn, "Apply same annotation to…" (terms with no
+  // "Same as…" (an outlined term's shapes); with shapes drawn, "Apply to…" (terms with no
   // answer yet, ticked to be saved with this one). Absent in some tests.
   const outlines = window.setupSharedOutlines?.({
     copyWrap: tools.copyWrap, copyButton: tools.copyButton,
@@ -417,7 +417,7 @@ document.addEventListener("DOMContentLoaded", () => {
     showStatus(changePrompt());
   }
 
-  // "Same annotation as…": the outline saved for term i goes onto the term in hand (the current one, or the saved one
+  // "Same as…": the outline saved for term i goes onto the term in hand (the current one, or the saved one
   // open to change). The button offers this only while nothing is drawn; were something drawn, it asks first. The
   // outline is then adjusted and saved as usual, and can be applied to more terms from the same button.
   function copyOutline(i) {
@@ -444,7 +444,7 @@ document.addEventListener("DOMContentLoaded", () => {
       // Untouched shapes are sent exactly as saved, so changing only the answer doesn't rewrite them.
       if (action === "Save and Next Term") coordinates = !shapesTouched && record.pressedButton === action ? record.boxCoordinates : manager.getAllAnnotationsJSON();
     } catch (error) { showStatus(error.message, "error"); return; }
-    // Terms ticked under "Apply same annotation to…" get this outline too, even when the term itself is unchanged.
+    // Terms ticked under "Apply to…" get this outline too, even when the term itself is unchanged.
     const also = action === "Save and Next Term" ? alsoNames() : [];
     if (!also.length && action === record.pressedButton && coordinates === (record.boxCoordinates || "")) {
       showCurrent(); return;
@@ -471,7 +471,7 @@ document.addEventListener("DOMContentLoaded", () => {
     catch (error) { showStatus(error.message, "error"); return; }
     const elapsed = firstDraw ? `(${Math.max(0,firstDraw-started)},${Math.max(0,Date.now()-firstDraw)})` : "(0,0)";
     const drawn = action === "Save and Next Term";
-    // Other terms ticked under "Apply same annotation to…" get the same outline, saved in the same request.
+    // Other terms ticked under "Apply to…" get the same outline, saved in the same request.
     const also = drawn ? alsoNames() : [];
     const payload = {Id:assignmentId,BoxCoordinates:coordinates,ExtractedKeyword:termName(currentIndex),PressedButton:action,Comment:"",TechnicalProblem:problem.value.trim(),Timestamps:elapsed,
       ...(drawn && outlineSource ? {CopiedFrom: outlineSource} : {}), ...(also.length ? {AlsoFor: also} : {})};

@@ -209,7 +209,7 @@ class CanvasManager {
       if (customButton) toolsContainer.appendChild(customButton);
       toolsContainer.appendChild(zoomButton);
 
-      // Specialist page: the green "Same annotation as…" / "Apply same annotation to…" button heads the strip. It is the
+      // Specialist page: the green "Same as…" / "Apply to…" button heads the strip. It is the
       // size of the tools, and its name is always shown beside it like a tool's name on hover. sharedOutlines.js sets the
       // name and its list, and puts the longer name in the hidden sizer, which keeps room for either name (resizeDisplay).
       let copyWrap = null, copyButton = null;
@@ -220,7 +220,7 @@ class CanvasManager {
         copyButton.type = "button";
         copyButton.id = "copyOutlineButton";
         copyButton.className = "copy-outline-button";
-        copyButton.setAttribute("aria-label", "Same annotation as…");
+        copyButton.setAttribute("aria-label", "Same as…");
         copyButton.setAttribute("aria-haspopup", "menu");
         copyButton.setAttribute("aria-expanded", "false");
         const icon = document.createElement("i");
@@ -231,7 +231,7 @@ class CanvasManager {
         name.setAttribute("aria-hidden", "true");
         const text = document.createElement("span");
         text.className = "copy-outline-name-text";
-        text.textContent = "Same annotation as…";
+        text.textContent = "Same as…";
         name.appendChild(text);
         const sizer = document.createElement("span");
         sizer.className = "copy-outline-name copy-outline-sizer";

@@ -35,8 +35,8 @@ test('the terms to apply an outline to are those with no answer yet, besides the
 test('the one button copies onto an empty term and applies a drawn outline to other terms', () => {
   assert.equal(modeOf(false), 'copy');
   assert.equal(modeOf(true), 'apply');
-  assert.equal(NAMES.copy, 'Same annotation as…');
-  assert.equal(NAMES.apply, 'Apply same annotation to…');
+  assert.equal(NAMES.copy, 'Same as…');
+  assert.equal(NAMES.apply, 'Apply to…');
   assert.deepEqual(Array.from(copyChoices(records, -1)), [], 'Nothing to copy onto with no term in hand');
 });
 
