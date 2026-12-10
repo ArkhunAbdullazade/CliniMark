@@ -509,3 +509,13 @@ Decisions for the second version: the tick box in the right column is gone; one 
 > all good, but one thing must be corrected: this new green button must always be full with text, not sliding animated, but also not too long with the text as it is now, it must be half shorted, maybe text stacked into two lines. Namely, it must be clearly visible what this button is for. Only its name must change right away depending whether the annotation is already drawn or not. And let's place this button on top of all others, in the same vertical line, not to the right.
 
 Decisions for the third version: the button heads the tool strip, the tools centred under it; its name is always shown, in two lines ("Same / annotation as…", "Apply same / annotation to…"), about half the length of the slide-out name; the name switches the moment the first shape is drawn or the last removed; while there is nothing to choose it is pale green with green text rather than faded; its list opens beside it (over the image where the window ends first); test site first.
+
+**2026-12-10 21:39 UTC** (after trying the third version on the test site)
+
+> 1. no this is not good. Make the button the same size as others, leave only the icon, with full text description always being extended fully with title depending on whether the annotation is drawn or not.
+>
+> 2. a question for you: do you automatically push all the accepted additions that go live to the following github repo: https://github.com/ArkhunAbdullazade/CliniMark
+>
+> If not, which repo you are updating with all our CliniMark work?
+
+Decisions for the fourth version: the button is the size of the other tools, icon only, at the top of the strip; its full name is always shown beside it in the style of a tool's name on hover (green), changing with whether something is drawn; room is kept for the longer name, so the image moves left rather than the name covering the right-hand column, and shrinks only on windows narrower than about 1,100 px; the list opens under the name, clear of the tools; test site first. (The second point was a question, answered in the conversation: this repository.)

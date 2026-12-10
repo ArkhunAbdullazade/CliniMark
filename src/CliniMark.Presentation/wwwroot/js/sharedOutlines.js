@@ -1,20 +1,18 @@
 "use strict";
 
 // One outline for several terms on the specialist page (the researcher's requests, 2026-12-10). A single green button
-// heads the drawing tools, its name always shown in two lines, and does one of two things, depending on what is on the
-// image:
+// heads the drawing tools, the size of the tools, with its name always shown beside it (as a tool's name shows on
+// hover). It does one of two things, depending on what is on the image:
 // - Nothing drawn for the term in hand: "Same annotation as…" lists the terms already outlined on this image. Choosing
 //   one puts its outline on the term in hand, to adjust and save as usual.
 // - Shapes drawn: "Apply same annotation to…" lists the terms with no answer yet. Those ticked are saved with the term
 //   in hand when it is saved, each as its own answer that can still be changed one by one like any saved term.
-// Its name changes as soon as the first shape is drawn or the last one removed; the list opens beside it on hover or
-// click.
+// Its name changes as soon as the first shape is drawn or the last one removed; the list opens under the name, clear of
+// the tools, on hover or click.
 // professionalPage.js owns the terms and the saving; this file shows the choices and reports what was chosen.
 (() => {
   const DRAWN = "Save and Next Term";
   const NAMES = {copy: "Same annotation as…", apply: "Apply same annotation to…"};
-  // The name as shown on the button, in two lines so it stays narrow.
-  const LINES = {copy: ["Same", "annotation as…"], apply: ["Apply same", "annotation to…"]};
 
   // Saved terms with an outline that the term in hand could reuse, in the order of the text.
   function copyChoices(records, inHand) {
@@ -66,7 +64,7 @@
     const tickedNow = () => state.drawn && state.inHand >= 0 ? [...ticked].sort((first, second) => first - second) : [];
 
     let menu = null, open = false, pinned = false, closeTimer = 0, shownKey = "";
-    let count = null;
+    let count = null, nameText = null;
     const items = () => menu ? [...menu.querySelectorAll(".copy-outline-item")] : [];
 
     function emptyNote() {
@@ -141,7 +139,7 @@
     function renderButton() {
       if (!copyButton) return;
       const name = NAMES[mode()];
-      copyButton.querySelectorAll(".copy-outline-line").forEach((line, index) => { line.textContent = LINES[mode()][index] ?? ""; });
+      if (nameText) nameText.textContent = name;
       copyButton.setAttribute("aria-label", name);
       copyButton.dataset.mode = mode();
       copyButton.setAttribute("aria-disabled", String(!choices().length));
@@ -153,10 +151,11 @@
       menu?.setAttribute("aria-label", name);
     }
 
-    // The list opens to the right of the button, or over the image where the window ends first.
+    // The list opens under the name, right of the tools; it moves left only where the window ends first.
     function place() {
-      copyWrap.classList.remove("extend-left");
-      if (menu.getBoundingClientRect().right > window.innerWidth - 6) copyWrap.classList.add("extend-left");
+      menu.style.left = "";
+      const over = menu.getBoundingClientRect().right - (window.innerWidth - 6);
+      if (over > 0) menu.style.left = `${menu.offsetLeft - over}px`;
     }
 
     function show(pin) {
@@ -185,10 +184,14 @@
     }
 
     if (copyWrap && copyButton) {
+      nameText = copyButton.querySelector(".copy-outline-name-text");
+      // Room is kept for the longer name, so the image doesn't move when the name changes.
+      const sizer = copyButton.querySelector(".copy-outline-sizer");
+      if (sizer) sizer.textContent = Object.values(NAMES).reduce((longest, name) => name.length > longest.length ? name : longest, "");
       count = element("span", "copy-outline-count");
       count.hidden = true;
       count.setAttribute("aria-hidden", "true");
-      copyButton.append(count);
+      (copyButton.querySelector(".copy-outline-name:not(.copy-outline-sizer)") || copyButton).append(count);
       menu = element("div", "copy-outline-menu");
       menu.id = "copy-outline-menu";
       menu.hidden = true;
@@ -251,6 +254,6 @@
     };
   }
 
-  window.SharedOutlines = {copyChoices, alsoChoices, shapeCount, joinNames, saveLabel, modeOf, NAMES, LINES};
+  window.SharedOutlines = {copyChoices, alsoChoices, shapeCount, joinNames, saveLabel, modeOf, NAMES};
   window.setupSharedOutlines = setupSharedOutlines;
 })();

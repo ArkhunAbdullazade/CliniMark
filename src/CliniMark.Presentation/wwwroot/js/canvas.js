@@ -209,8 +209,9 @@ class CanvasManager {
       if (customButton) toolsContainer.appendChild(customButton);
       toolsContainer.appendChild(zoomButton);
 
-      // Specialist page: the green "Same annotation as…" / "Apply same annotation to…" button heads the strip, its name
-      // always shown in two lines. Its name and list are set by sharedOutlines.js.
+      // Specialist page: the green "Same annotation as…" / "Apply same annotation to…" button heads the strip. It is the
+      // size of the tools, and its name is always shown beside it like a tool's name on hover. sharedOutlines.js sets the
+      // name and its list, and puts the longer name in the hidden sizer, which keeps room for either name (resizeDisplay).
       let copyWrap = null, copyButton = null;
       if (copy) {
         copyWrap = document.createElement("div");
@@ -222,16 +223,23 @@ class CanvasManager {
         copyButton.setAttribute("aria-label", "Same annotation as…");
         copyButton.setAttribute("aria-haspopup", "menu");
         copyButton.setAttribute("aria-expanded", "false");
-        for (const text of ["Same", "annotation as…"]) {
-          const line = document.createElement("span");
-          line.className = "copy-outline-line";
-          line.setAttribute("aria-hidden", "true");
-          line.textContent = text;
-          copyButton.appendChild(line);
-        }
+        const icon = document.createElement("i");
+        icon.className = "bi bi-copy";
+        icon.setAttribute("aria-hidden", "true");
+        const name = document.createElement("span");
+        name.className = "copy-outline-name";
+        name.setAttribute("aria-hidden", "true");
+        const text = document.createElement("span");
+        text.className = "copy-outline-name-text";
+        text.textContent = "Same annotation as…";
+        name.appendChild(text);
+        const sizer = document.createElement("span");
+        sizer.className = "copy-outline-name copy-outline-sizer";
+        sizer.setAttribute("aria-hidden", "true");
+        copyButton.append(icon, name, sizer);
         copyWrap.appendChild(copyButton);
-        toolsContainer.classList.add("with-copy");
         toolsContainer.insertBefore(copyWrap, toolsContainer.firstChild);
+        this.copySizer = sizer;
       }
       
       document.body.appendChild(toolsContainer);
@@ -283,10 +291,18 @@ class CanvasManager {
       this.toolsContainer.style.top = Math.max(6, canvasRect.top + (canvasRect.height / 2) - (this.toolsContainer.offsetHeight / 2)) + "px";
     }
   
-    // The strip's width (on the specialist page, as wide as the green button heading it).
     toolsWidth() {
       if (!this.toolsContainer) return 0;
       return this.toolsContainer.offsetWidth;
+    }
+
+    // How far right of the strip's left edge the tools reach: on the specialist page the green button's name, always
+    // shown, goes past the strip (room is kept for the longer of its two names).
+    toolsReach() {
+      if (!this.toolsContainer) return 0;
+      const sizer = this.copySizer?.offsetWidth ? this.copySizer.getBoundingClientRect() : null;
+      const left = this.toolsContainer.getBoundingClientRect().left;
+      return Math.max(this.toolsContainer.offsetWidth, sizer ? Math.ceil(sizer.right - left) + 10 : 0);
     }
 
     // Mode switching
@@ -829,6 +845,8 @@ class CanvasManager {
         else this.reportImageError("This image could not be loaded. Check your connection and reload the page.");
       }
       window.addEventListener("resize", () => this.resizeDisplay());
+      // The room kept for the tools depends on the font of their names.
+      document.fonts?.ready?.then(() => this.resizeDisplay());
       if (typeof ResizeObserver !== "undefined") {
         this.resizeObserver = new ResizeObserver(() => this.resizeDisplay());
         this.resizeObserver.observe(this.container.closest(".image-viewport") || this.container.closest(".left-column") || this.container.parentElement);
@@ -843,9 +861,12 @@ class CanvasManager {
       const imageContainer = this.container.parentElement;
       const column = imageContainer.closest(".left-column");
       const viewport = imageContainer.closest(".image-viewport");
-      // The tool strip sits just right of the centred image, so keep its width (plus a gap) free on both sides.
-      const toolRoom = this.toolsContainer ? 2 * (this.toolsWidth() + 6) : 0;
-      const availableWidth = Math.max(1, (viewport ? viewport.clientWidth : column ? column.clientWidth : window.innerWidth - 80) - 8 - toolRoom);
+      // The tool strip sits just right of the centred image, so keep its width (plus a gap) free on both sides. Where the
+      // tools reach further (the green button's name on the specialist page), the image moves left as far as needed
+      // below, and is made smaller only when that is not enough.
+      const strip = this.toolsContainer ? this.toolsWidth() + 6 : 0, reach = this.toolsContainer ? this.toolsReach() + 6 : 0;
+      const viewportWidth = viewport ? viewport.clientWidth : column ? column.clientWidth : window.innerWidth - 80;
+      const availableWidth = Math.max(1, viewportWidth - 8 - Math.max(2 * strip, reach));
       // The buttons sit inside the viewport directly under the image, so their row is kept free below it.
       const buttons = viewport?.querySelector?.(".buttons-section");
       const buttonRoom = buttons ? buttons.offsetHeight + (parseFloat(getComputedStyle(viewport).rowGap) || 0) : 0;
@@ -858,6 +879,9 @@ class CanvasManager {
       this.container.style.height = `${height}px`;
       imageContainer.style.width = `${width}px`;
       imageContainer.style.height = `${height}px`;
+      // Centred, the image leaves (viewport - image) / 2 on its right; a right margin moves it left by half its size.
+      const shift = Math.max(0, Math.ceil(reach - (viewportWidth - 8 - width) / 2));
+      imageContainer.style.marginRight = shift ? `${2 * shift}px` : "";
       this.drawCanvas();
       this.updateToolsPosition(imageContainer);
     }

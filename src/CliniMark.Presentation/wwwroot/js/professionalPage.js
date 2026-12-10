@@ -234,6 +234,8 @@ document.addEventListener("DOMContentLoaded", () => {
       buttons();
     }
   });
+  // The button's name is always shown, so the image keeps room for it once the name is known.
+  manager.resizeDisplay?.();
   const alsoNames = () => (outlines?.alsoFor() || []).map(termName);
   const inHandIndex = () => reviewIndex !== -1 ? reviewIndex : currentIndex;
   // The main button's name while a term is in hand: the terms ticked to share its outline are saved with it.

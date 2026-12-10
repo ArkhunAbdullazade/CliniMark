@@ -8,7 +8,7 @@ const source = fs.readFileSync(path.join(__dirname,
   '../../src/CliniMark.Presentation/wwwroot/js/sharedOutlines.js'), 'utf8');
 const context = {window: {}};
 vm.runInNewContext(source, context, {filename: 'sharedOutlines.js'});
-const {copyChoices, alsoChoices, shapeCount, joinNames, saveLabel, modeOf, NAMES, LINES} = context.window.SharedOutlines;
+const {copyChoices, alsoChoices, shapeCount, joinNames, saveLabel, modeOf, NAMES} = context.window.SharedOutlines;
 
 const outline = '{"version":1,"annotations":[{"type":"rectangle"},{"type":"freehand"}]}';
 const records = [
@@ -37,8 +37,6 @@ test('the one button copies onto an empty term and applies a drawn outline to ot
   assert.equal(modeOf(true), 'apply');
   assert.equal(NAMES.copy, 'Same annotation as…');
   assert.equal(NAMES.apply, 'Apply same annotation to…');
-  for (const mode of ['copy', 'apply'])
-    assert.equal(Array.from(LINES[mode]).join(' '), NAMES[mode], 'The two lines on the button spell the full name');
   assert.deepEqual(Array.from(copyChoices(records, -1)), [], 'Nothing to copy onto with no term in hand');
 });
 
