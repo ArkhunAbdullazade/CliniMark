@@ -8,7 +8,7 @@
 <p align="center"><b>Expert annotation of medical images, one highlighted term at a time.</b></p>
 
 <p align="center">
-  Built to collect ground truth for <b>OpenMedSeg</b>, an explainable AI project for medical imaging<br>
+  Built to collect ground truth for <b>REFORM</b>, an explainable AI project for medical imaging<br>
   with researchers from Stanford Medicine, Mount Sinai, the Hasso Plattner Institute and Charité.
 </p>
 
