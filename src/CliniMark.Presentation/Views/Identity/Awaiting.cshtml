@@ -3,11 +3,12 @@
 @using CliniMark.Presentation.Dtos
 @*
     A participant whose registration the study team hasn't approved sees only this page (ParticipantAccessGate):
-    while it waits, and after a rejection.
+    while it waits, after a rejection, and after the study team removed them from the study.
 *@
 @{
     var rejected = Model.AccessStatus == ParticipantAccess.Rejected;
-    ViewBag.Title = rejected ? "Registration not accepted" : "Waiting for approval";
+    var removed = Model.AccessStatus == ParticipantAccess.Removed;
+    ViewBag.Title = removed ? "Account closed" : rejected ? "Registration not accepted" : "Waiting for approval";
     var name = string.IsNullOrWhiteSpace(Model.FullName) ? null : Model.FullName.Trim();
 }
 <link rel="stylesheet" href="~/css/authForms.css" asp-append-version="true" />
@@ -16,7 +17,12 @@
 <section class="auth-page auth-focus">
     <div class="auth-card awaiting-card">
         <img class="auth-logo" src="~/images/clinimark-logo.png" asp-append-version="true" alt="CliniMark" width="184" height="40" />
-        @if (rejected)
+        @if (removed)
+        {
+            <h1>Your account is closed</h1>
+            <p class="auth-lead">The study team has closed this account@(name != null ? $", {name}" : ""), so it can no longer be used to annotate. If you think this is a mistake, please contact the study team.</p>
+        }
+        else if (rejected)
         {
             <h1>Registration not accepted</h1>
             <p class="auth-lead">Thank you for your interest in CliniMark@(name != null ? $", {name}" : ""). After reviewing your registration, the study team is unable to offer you access to the study at this time.</p>

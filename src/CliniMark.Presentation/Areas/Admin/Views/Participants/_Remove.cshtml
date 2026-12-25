@@ -1,0 +1,50 @@
+@model ParticipantPageModel
+@*
+    Removing a participant (ParticipantAdminService.RemoveAsync): the account is closed and hidden, never erased, and
+    their saved work can move to another participant of the same role first.
+*@
+@{
+    var row = Model.Detail.Row;
+    var person = row.Person;
+    var hasWork = row.Responses > 0 || Model.Detail.Work.Any(item => item.Answered > 0);
+    var noun = person.IsStudent ? "student" : "specialist";
+}
+<section class="admin-card remove-card mt-3" id="remove">
+    <div class="admin-card-header">
+        <div>
+            <h2 class="admin-card-title"><i class="bi bi-person-x" aria-hidden="true"></i> Remove from the study</h2>
+            <p class="admin-card-note">
+                Closes @person.DisplayName's account and takes them off the participants list. They can no longer annotate; if they sign in, they
+                see that their account was closed. The account is kept rather than erased, so other participants' export codes don't change.
+            </p>
+        </div>
+    </div>
+    <div class="admin-card-body">
+        <form method="post" asp-action="Remove" asp-route-id="@person.Id" data-confirm-button="Remove"
+              data-confirm-input="@(hasWork ? "moveTo" : null)"
+              data-confirm="@(hasWork
+                  ? $"Remove {person.DisplayName} from the study? Their account is closed at once and they leave the participants list. Their saved work: {{typed}}."
+                  : $"Remove {person.DisplayName} from the study? Their account is closed at once and they leave the participants list.")">
+            @if (hasWork)
+            {
+                <label class="form-label" for="move-to">Their saved work (@row.ImagesCompleted completed @(row.ImagesCompleted == 1 ? "image" : "images"), @row.Responses @(person.IsStudent ? "groups" : "answers"))</label>
+                <select class="form-select form-select-sm remove-target" id="move-to" name="moveTo">
+                    <option value="">Keep it in the data, shown as "Removed account"</option>
+                    @foreach (var other in Model.MoveTargets)
+                    {
+                        <option value="@other.Id">Move it to @other.DisplayName</option>
+                    }
+                </select>
+                <p class="muted small mt-1">
+                    Moving gives that @noun everything they saved: answers, earlier versions, own findings, label checks, image comments, time spent,
+                    and any unfinished image they were working on. If both saved work on the same image, nothing is changed and you'll see which images.
+                </p>
+            }
+            else
+            {
+                <p class="muted small">They have no saved work@(row.LockedImages.Count > 0 ? "; the image they hold goes back to the pool" : "").</p>
+            }
+            <button class="btn btn-sm btn-outline-danger" type="submit"><i class="bi bi-person-x" aria-hidden="true"></i> Remove @person.DisplayName</button>
+        </form>
+    </div>
+</section>

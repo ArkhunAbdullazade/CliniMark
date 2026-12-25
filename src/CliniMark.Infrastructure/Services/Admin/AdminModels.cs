@@ -80,16 +80,88 @@ public sealed record OverviewStats(
     int ImagesMissingUrl,
     int ImagesMissingKeywords);
 
+// Every list may hold several values (any of them matches); an empty list doesn't filter.
 public sealed class ImageQuery
 {
     public string? Search { get; set; }
-    public string? Speciality { get; set; }
-    public string? Modality { get; set; }
-    public string? BodyRegion { get; set; }
-    public string? SpecialistStatus { get; set; }
-    public string? StudentStatus { get; set; }
+    public string[] Speciality { get; set; } = [];
+    public string[] Modality { get; set; } = [];
+    public string[] BodyRegion { get; set; } = [];
+    public string[] SpecialistStatus { get; set; } = [];
+    public string[] StudentStatus { get; set; } = [];
     public int Page { get; set; } = 1;
+
+    public int ActiveFilters => new[] { Speciality, Modality, BodyRegion, SpecialistStatus, StudentStatus }.Count(list => AdminData.Clean(list).Length > 0)
+        + (string.IsNullOrWhiteSpace(Search) ? 0 : 1);
 }
+
+/// <summary>The images matching the Images page's filters, counted for the top of the page.</summary>
+public sealed record ImageSummary(int Total, int SpecialistDone, int SpecialistInProgress, int Removed);
+
+/// <summary>
+/// The Analysis page's settings: the number of annotated images wanted for every combination of modality, speciality
+/// and body region, and which combinations to show.
+/// </summary>
+public sealed class AnalysisQuery
+{
+    public const int DefaultGoal = 10;
+    public int Goal { get; set; } = DefaultGoal;
+    public int MinImages { get; set; } = 1;
+    public string[] Modality { get; set; } = [];
+    public string[] Speciality { get; set; } = [];
+    public string[] BodyRegion { get; set; } = [];
+    // Also list the combinations that already reached the goal.
+    public bool All { get; set; }
+}
+
+/// <summary>
+/// One combination of modality, speciality and body region among the images specialists can annotate. Goal is the
+/// wanted number of annotated images, capped at the images it has; Shortfall is how many it still needs.
+/// </summary>
+public sealed record CombinationGap(
+    string Modality, string Speciality, string BodyRegion, int Images, int Done, int InProgress, int Open, int Goal,
+    IReadOnlyList<PersonRef> Specialists)
+{
+    public int Shortfall => Math.Max(0, Goal - Done);
+    public double Coverage => Goal == 0 ? 1 : Math.Min(1, Done / (double)Goal);
+    public bool Behind => Shortfall > 0;
+}
+
+/// <summary>One value of one category (a modality, a speciality or a body region) across all its combinations.</summary>
+public sealed record CategoryBalance(string Value, int Images, int Done, int Open, int Combinations, int CombinationsBehind, int Goal, int Shortfall)
+{
+    // The share of its goal reached, so a large and a small category compare fairly.
+    public double Coverage => Goal == 0 ? 1 : 1 - Shortfall / (double)Goal;
+    // Set by the analysis: nothing annotated yet, or under half the typical coverage of its category.
+    public bool FarBehind { get; init; }
+}
+
+public sealed record AnalysisResult(
+    AnalysisQuery Query, int Images, int Done, int Combinations, int CombinationsWithNone, int CombinationsBehind,
+    int CombinationsNobodyCovers, int ImagesNeeded, IReadOnlyList<CombinationGap> Gaps,
+    IReadOnlyDictionary<string, IReadOnlyList<CategoryBalance>> Balance);
+
+/// <summary>
+/// One combination on a participant's page: what they completed there, what is still open for them, and what others did.
+/// RemainingForThem counts only images within their own selection; OpenInStudy counts every free image.
+/// </summary>
+public sealed record ParticipantCombination(
+    string Modality, string Speciality, string BodyRegion, int Images, int DoneByThem, int InProgressByThem, int DoneByOthers,
+    int RemainingForThem, int OpenInStudy, bool InTheirSelection);
+
+public sealed record ParticipantBreakdown(bool TheirSelection, string[] Modalities, string[] Specialities, string[] BodyRegions,
+    IReadOnlyList<ParticipantCombination> Rows)
+{
+    public int Images => Rows.Sum(row => row.Images);
+    public int DoneByThem => Rows.Sum(row => row.DoneByThem);
+    public int InProgressByThem => Rows.Sum(row => row.InProgressByThem);
+    public int DoneByOthers => Rows.Sum(row => row.DoneByOthers);
+    public int RemainingForThem => Rows.Sum(row => row.RemainingForThem);
+    public int OpenInStudy => Rows.Sum(row => row.OpenInStudy);
+}
+
+/// <summary>One step of a participant's image order, with the images still waiting for them there.</summary>
+public sealed record PriorityRow(int Id, int Position, string? Modality, string? Speciality, string? BodyRegion, int LeftForThem, bool InTheirSelection);
 
 public sealed record ImageRow(
     int Id, string? Pmcid, string? ImageUrl, string? Speciality, string? Modality, string? BodyRegion, string? Diagnosis,

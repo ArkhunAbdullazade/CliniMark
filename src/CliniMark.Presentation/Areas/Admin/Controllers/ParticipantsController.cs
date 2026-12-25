@@ -36,14 +36,54 @@ public class ParticipantsController(AdminQueryService queries, AssignmentAdminSe
         return View(new ParticipantsViewModel(filtered, rows.Count, role, search, access));
     }
 
-    public async Task<IActionResult> Details(string id, CancellationToken cancellationToken)
+    // The breakdown's categories come from the page's own filters; none chosen means the participant's own selection.
+    public async Task<IActionResult> Details(string id, [FromQuery] string[]? modality, [FromQuery] string[]? speciality,
+        [FromQuery] string[]? bodyRegion, CancellationToken cancellationToken)
     {
         var detail = await queries.GetParticipantAsync(id, cancellationToken);
         if (detail == null) return NotFound();
         ViewData["EmailsOn"] = participants.EmailsOn;
         if (detail.Row.Person.AccessDecidedBy is { } adminId)
             ViewData["DecidedBy"] = (await users.FindByIdAsync(adminId))?.Email ?? "a removed admin account";
-        return View(detail);
+        var person = detail.Row.Person;
+        var people = await queries.GetPeopleAsync(cancellationToken);
+        return View(new ParticipantPageModel(detail,
+            await queries.GetParticipantBreakdownAsync(detail, modality, speciality, bodyRegion, cancellationToken),
+            await queries.GetPrioritiesAsync(person, cancellationToken),
+            await queries.GetCategoryOptionsAsync(cancellationToken),
+            people.Where(other => other.Id != person.Id && other.Role == person.Role).OrderBy(other => other.DisplayName).ToList()));
+    }
+
+    /// <summary>Adds a combination to the end of the participant's image order.</summary>
+    [HttpPost]
+    public async Task<IActionResult> AddPriority(string id, string? modality, string? speciality, string? bodyRegion, string? returnUrl, CancellationToken cancellationToken)
+    {
+        var result = await participants.AddPriorityAsync(id, modality, speciality, bodyRegion, AdminId, cancellationToken, AdminUi.Label);
+        Flash(result.Message, result.Released);
+        return BackToOrder(id, returnUrl);
+    }
+
+    /// <summary>Moves a step of the image order up or down, or removes it.</summary>
+    [HttpPost]
+    public async Task<IActionResult> ChangePriority(string id, int step, string? change, string? returnUrl, CancellationToken cancellationToken)
+    {
+        var result = await participants.ChangePriorityAsync(id, step, change ?? "", AdminId, cancellationToken, AdminUi.Label);
+        Flash(result.Message, result.Released);
+        return BackToOrder(id, returnUrl);
+    }
+
+    private IActionResult BackToOrder(string id, string? returnUrl) =>
+        !string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl) ? Redirect(returnUrl + "#image-order")
+            : Redirect(Url.Action(nameof(Details), new { id }) + "#image-order");
+
+    /// <summary>Removes the participant from the study, first moving their saved work to the chosen participant, if any.</summary>
+    [HttpPost]
+    public async Task<IActionResult> Remove(string id, string? moveTo, CancellationToken cancellationToken)
+    {
+        var result = await participants.RemoveAsync(id, moveTo, AdminId, cancellationToken);
+        queries.InvalidateOverview();
+        Flash(result.Message, result.Released);
+        return result.Released ? RedirectToAction(nameof(Index)) : RedirectToAction(nameof(Details), new { id });
     }
 
     /// <summary>

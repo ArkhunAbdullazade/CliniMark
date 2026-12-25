@@ -9,6 +9,9 @@ public static class ParticipantAccess
     public const string Pending = "pending";
     public const string Approved = "approved";
     public const string Rejected = "rejected";
+    // Removed by the study team: the account is closed and hidden from the admin panel, but kept (not erased), so the
+    // export codes of everyone who signed up after them stay the same.
+    public const string Removed = "removed";
 
     public static bool IsApproved(string? status) => status == Approved;
 }

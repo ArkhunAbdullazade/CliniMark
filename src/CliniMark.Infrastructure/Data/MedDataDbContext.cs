@@ -25,6 +25,7 @@ public class MedDataDbContext : IdentityDbContext<User, IdentityRole, string>
     public DbSet<ImageTime> ImageTimes => Set<ImageTime>();
     public DbSet<AnswerRevision> AnswerRevisions => Set<AnswerRevision>();
     public DbSet<ImageComment> ImageComments => Set<ImageComment>();
+    public DbSet<ParticipantPriority> ParticipantPriorities => Set<ParticipantPriority>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -78,5 +79,7 @@ public class MedDataDbContext : IdentityDbContext<User, IdentityRole, string>
         modelBuilder.Entity<SignIn>().HasIndex(signIn => signIn.At);
         modelBuilder.Entity<ImageTime>().HasIndex(time => time.ViewId).IsUnique();
         modelBuilder.Entity<ImageTime>().HasIndex(time => new { time.UserId, time.MedDataId });
+        modelBuilder.Entity<ParticipantPriority>().HasIndex(priority => new { priority.UserId, priority.Position });
+        modelBuilder.Entity<ParticipantPriority>().Property(priority => priority.UserId).HasMaxLength(450);
     }
 }

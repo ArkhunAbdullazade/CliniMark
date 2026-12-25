@@ -3,13 +3,30 @@
     ViewData["Title"] = "Images";
     ViewData["Subtitle"] = "Every study image with its specialist and student status. Click a row for the annotations.";
     var q = Model.Query;
-    var statusOptions = new[] { ("", "Any"), ("open", "Open"), ("in-progress", "In progress"), ("done", "Done") };
+    var summary = Model.Summary;
+    var specialistOptions = new List<(string, string)> { ("open", "Open"), ("in-progress", "In progress"), ("partial", "Has saved answers, not done"), ("done", "Done"), ("removed", "Removed from study") };
+    var studentOptions = new List<(string, string)> { ("open", "Open"), ("in-progress", "In progress"), ("done", "Done") };
 }
 
 <section class="admin-card">
+    <div class="image-count" aria-live="polite">
+        <div>
+            <span class="image-count-value">@summary.Total.ToString("N0")</span>
+            <span class="image-count-label">@(summary.Total == 1 ? "image matches" : "images match") @(q.ActiveFilters > 0 ? "these filters" : "— no filters on")</span>
+        </div>
+        @if (summary.Total > 0)
+        {
+            <div class="image-count-split">
+                <span><strong>@summary.SpecialistDone.ToString("N0")</strong> done by a specialist (@AdminUi.Percent(summary.SpecialistDone, summary.Total))</span>
+                <span><strong>@summary.SpecialistInProgress.ToString("N0")</strong> in progress</span>
+                <span><strong>@((summary.Total - summary.SpecialistDone - summary.SpecialistInProgress - summary.Removed).ToString("N0"))</strong> not started</span>
+                @if (summary.Removed > 0) { <span><strong>@summary.Removed.ToString("N0")</strong> removed from the study</span> }
+            </div>
+        }
+    </div>
     <div class="filter-toggle d-sm-none">
         <button class="btn btn-sm btn-outline-secondary w-100" type="button" data-bs-toggle="collapse" data-bs-target="#image-filters" aria-expanded="false" aria-controls="image-filters">
-            <i class="bi bi-funnel" aria-hidden="true"></i> Filters@(new[] { q.Search, q.Speciality, q.Modality, q.BodyRegion, q.SpecialistStatus, q.StudentStatus }.Count(value => !string.IsNullOrWhiteSpace(value)) is var active && active > 0 ? $" ({active} on)" : "")
+            <i class="bi bi-funnel" aria-hidden="true"></i> Filters@(q.ActiveFilters > 0 ? $" ({q.ActiveFilters} on)" : "")
         </button>
     </div>
     <form class="filter-bar collapse d-sm-flex" id="image-filters" method="get">
@@ -17,42 +34,11 @@
             <label class="form-label" for="search">Search</label>
             <input class="form-control form-control-sm" id="search" name="search" value="@q.Search" placeholder="Image ID, PMCID, diagnosis, description or term" />
         </div>
-        @foreach (var (name, label, values, selected) in new[]
-        {
-            ("speciality", "Speciality", Model.Categories.Specialities, q.Speciality),
-            ("modality", "Modality", Model.Categories.Modalities, q.Modality),
-            ("bodyRegion", "Body region", Model.Categories.BodyRegions, q.BodyRegion)
-        })
-        {
-            <div>
-                <label class="form-label" for="@name">@label</label>
-                <select class="form-select form-select-sm" id="@name" name="@name" data-autosubmit>
-                    <option value="">All</option>
-                    @foreach (var value in values)
-                    {
-                        <option value="@value" selected="@(value == selected)">@AdminUi.Title(value)</option>
-                    }
-                </select>
-            </div>
-        }
-        <div>
-            <label class="form-label" for="specialistStatus">Specialist</label>
-            <select class="form-select form-select-sm" id="specialistStatus" name="specialistStatus" data-autosubmit>
-                @foreach (var (value, label) in statusOptions.Append(("partial", "Has saved answers, not done")).Append(("removed", "Removed from study")))
-                {
-                    <option value="@value" selected="@(value == (q.SpecialistStatus ?? ""))">@label</option>
-                }
-            </select>
-        </div>
-        <div>
-            <label class="form-label" for="studentStatus">Student</label>
-            <select class="form-select form-select-sm" id="studentStatus" name="studentStatus" data-autosubmit>
-                @foreach (var (value, label) in statusOptions)
-                {
-                    <option value="@value" selected="@(value == (q.StudentStatus ?? ""))">@label</option>
-                }
-            </select>
-        </div>
+        <partial name="_MultiSelect" model='MultiSelectModel.For("speciality", "Speciality", Model.Categories.Specialities, q.Speciality)' />
+        <partial name="_MultiSelect" model='MultiSelectModel.For("modality", "Modality", Model.Categories.Modalities, q.Modality)' />
+        <partial name="_MultiSelect" model='MultiSelectModel.For("bodyRegion", "Body region", Model.Categories.BodyRegions, q.BodyRegion)' />
+        <partial name="_MultiSelect" model='new MultiSelectModel("specialistStatus", "Specialist", specialistOptions, q.SpecialistStatus.ToHashSet(), "Any")' />
+        <partial name="_MultiSelect" model='new MultiSelectModel("studentStatus", "Student", studentOptions, q.StudentStatus.ToHashSet(), "Any")' />
         <div class="filter-actions">
             <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-search"></i> Apply</button>
             <a class="btn btn-sm btn-outline-secondary" asp-action="Index">Clear</a>

@@ -46,7 +46,8 @@
       pending = form;
       pendingSubmitter = submitter;
       // A form can show what was typed into it, so the admin checks the exact value before it is applied.
-      const typed = form.dataset.confirmInput ? form.elements[form.dataset.confirmInput].value.trim() : "";
+      const field = form.dataset.confirmInput ? form.elements[form.dataset.confirmInput] : null;
+      const typed = !field ? "" : field.tagName === "SELECT" ? (field.selectedOptions[0] ? field.selectedOptions[0].text.trim() : "") : field.value.trim();
       document.getElementById("confirm-body").textContent = message.replace("{typed}", typed);
       document.getElementById("confirm-ok").textContent = (submitter && submitter.dataset.confirmButton) || form.dataset.confirmButton || "Release";
       modal.show();
@@ -82,4 +83,43 @@
 
   document.querySelectorAll("[data-autosubmit]").forEach(control =>
     control.addEventListener("change", () => control.form && control.form.requestSubmit()));
+
+  // Filters that take several values (Shared/_MultiSelect): the button sums up the ticks, the search narrows the
+  // list, and closing the dropdown after a change applies it, so ticking several values costs one page load.
+  document.querySelectorAll("[data-multi-select]").forEach(root => {
+    const toggle = root.querySelector(".multi-select-toggle");
+    const summary = root.querySelector("[data-multi-select-summary]");
+    const boxes = () => Array.from(root.querySelectorAll("input[type=checkbox]"));
+    const search = root.querySelector("[data-multi-select-search]");
+    let before = "";
+    const state = () => boxes().filter(box => box.checked).map(box => box.value).join("\n");
+    const sync = () => {
+      const ticked = boxes().filter(box => box.checked);
+      const labels = ticked.map(box => box.closest("label").textContent.trim());
+      summary.textContent = ticked.length === 0 ? root.dataset.allLabel || "All" : ticked.length === 1 ? labels[0] : ticked.length + " selected";
+      toggle.title = labels.join(", ");
+      toggle.classList.toggle("has-choice", ticked.length > 0);
+    };
+    root.addEventListener("change", sync);
+    root.querySelector("[data-multi-select-all]")?.addEventListener("click", () => {
+      boxes().filter(box => !box.closest("label").hidden).forEach(box => { box.checked = true; });
+      sync();
+    });
+    root.querySelector("[data-multi-select-none]")?.addEventListener("click", () => {
+      boxes().forEach(box => { box.checked = false; });
+      sync();
+    });
+    search?.addEventListener("input", () => {
+      const text = search.value.trim().toLowerCase();
+      root.querySelectorAll(".multi-select-option").forEach(option => { option.hidden = text !== "" && !option.dataset.label.includes(text); });
+    });
+    // Enter in the search box must not submit the whole form with half a choice.
+    search?.addEventListener("keydown", event => { if (event.key === "Enter") event.preventDefault(); });
+    root.addEventListener("shown.bs.dropdown", () => { before = state(); search?.focus(); });
+    root.addEventListener("hidden.bs.dropdown", () => {
+      if (search) { search.value = ""; root.querySelectorAll(".multi-select-option").forEach(option => { option.hidden = false; }); }
+      const form = root.closest("form");
+      if (form && state() !== before && !form.hasAttribute("data-multi-select-manual")) form.requestSubmit();
+    });
+  });
 })();

@@ -1,0 +1,204 @@
+@model AnalysisViewModel
+@using System.Globalization
+@{
+    var r = Model.Result;
+    var q = r.Query;
+    ViewData["Title"] = "Analysis";
+    ViewData["Subtitle"] = "Where the study is short of specialist annotations. The combinations furthest from your goal come first, so you know which clinicians to look for.";
+    static string Name(string value) => AdminUi.Label(value);
+    static string Width(double share) => (Math.Round(share * 100, 1)).ToString(CultureInfo.InvariantCulture) + "%";
+    string? ImagesLink(CombinationGap gap) => gap.Modality.Length == 0 || gap.Speciality.Length == 0 || gap.BodyRegion.Length == 0 ? null
+        : Url.Action("Index", "Images", new { modality = gap.Modality, speciality = gap.Speciality, bodyRegion = gap.BodyRegion, specialistStatus = "open" });
+    var balanceNames = new Dictionary<string, string> { ["Modality"] = "modalities", ["Speciality"] = "specialities", ["Body region"] = "body regions" };
+}
+
+<section class="admin-card mb-3">
+    <form class="filter-bar analysis-settings" method="get">
+        <div>
+            <label class="form-label" for="goal">Goal per combination</label>
+            <div class="input-group input-group-sm">
+                <input class="form-control" id="goal" name="goal" type="number" min="1" max="100000" value="@q.Goal" required />
+                <span class="input-group-text">images</span>
+            </div>
+        </div>
+        <div>
+            <label class="form-label" for="minImages">Combinations with at least</label>
+            <div class="input-group input-group-sm">
+                <input class="form-control" id="minImages" name="minImages" type="number" min="1" max="100000" value="@q.MinImages" required />
+                <span class="input-group-text">images</span>
+            </div>
+        </div>
+        <partial name="_MultiSelect" model='MultiSelectModel.For("modality", "Modality", Model.Categories.Modalities, q.Modality)' />
+        <partial name="_MultiSelect" model='MultiSelectModel.For("speciality", "Speciality", Model.Categories.Specialities, q.Speciality)' />
+        <partial name="_MultiSelect" model='MultiSelectModel.For("bodyRegion", "Body region", Model.Categories.BodyRegions, q.BodyRegion)' />
+        <div class="analysis-all">
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="all" name="all" value="true" checked="@q.All" data-autosubmit />
+                <label class="form-check-label" for="all">Also list combinations at the goal</label>
+            </div>
+        </div>
+        <div class="filter-actions">
+            <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-arrow-repeat"></i> Update</button>
+            <a class="btn btn-sm btn-outline-secondary" asp-action="Index">Reset</a>
+        </div>
+    </form>
+    <p class="analysis-explain">
+        A combination is one modality, speciality and body region together, such as MRI · Neurology · Brain. Each one aims for
+        <strong>@q.Goal</strong> images annotated by a specialist, or all of its images when it has fewer. Only images specialists can be given
+        are counted: in the study, with a link and at least one term.
+    </p>
+</section>
+
+<div class="admin-grid admin-grid-tiles mb-3">
+    <div class="admin-card stat-tile">
+        <div class="stat-label"><i class="bi bi-flag"></i>Combinations behind</div>
+        <div class="stat-value">@r.CombinationsBehind.ToString("N0") <small>of @r.Combinations.ToString("N0")</small></div>
+        <div class="stat-sub">Below the goal of @q.Goal annotated images</div>
+    </div>
+    <div class="admin-card stat-tile">
+        <div class="stat-label"><i class="bi bi-plus-square"></i>Annotations still needed</div>
+        <div class="stat-value">@r.ImagesNeeded.ToString("N0") <small>images</small></div>
+        <div class="stat-sub">To bring every combination to the goal</div>
+    </div>
+    <div class="admin-card stat-tile">
+        <div class="stat-label"><i class="bi bi-circle"></i>Nothing annotated yet</div>
+        <div class="stat-value">@r.CombinationsWithNone.ToString("N0") <small>combinations</small></div>
+        <div class="stat-sub">@r.Done.ToString("N0") of @r.Images.ToString("N0") images done overall (@AdminUi.Percent(r.Done, r.Images))</div>
+    </div>
+    <div class="admin-card stat-tile @(r.CombinationsNobodyCovers > 0 ? "is-alert" : "")">
+        <div class="stat-label"><i class="bi bi-person-plus"></i>No specialist on them</div>
+        <div class="stat-value">@r.CombinationsNobodyCovers.ToString("N0") <small>combinations</small></div>
+        <div class="stat-sub">Behind, and no approved specialist has them in their selection: clinicians to find</div>
+    </div>
+</div>
+
+<section class="admin-card mb-3">
+    <div class="admin-card-header">
+        <div>
+            <h2 class="admin-card-title">Balance by category</h2>
+            <p class="admin-card-note">Each value's share of its goal, least covered first. <span class="state state-stale"><i class="bi bi-exclamation-circle"></i>Far behind</span> means nothing is annotated there yet, or it reached under half the typical share in its category.</p>
+        </div>
+    </div>
+    <div class="balance-grid">
+        @foreach (var (field, values) in r.Balance)
+        {
+            <div class="balance-column">
+                <h3 class="balance-title">@field <span class="muted">· @values.Count @balanceNames[field]</span></h3>
+                @if (values.Count == 0)
+                {
+                    <p class="muted small">Nothing to show.</p>
+                }
+                <ul class="balance-list">
+                    @foreach (var value in values)
+                    {
+                        <li class="@(value.FarBehind ? "is-behind" : "")">
+                            <div class="balance-row">
+                                <span class="balance-name">@Name(value.Value)</span>
+                                <span class="balance-figure">@value.Done.ToString("N0") <span class="muted">/ @value.Goal.ToString("N0")</span></span>
+                            </div>
+                            <div class="balance-bar" role="img" aria-label="@value.Done of a goal of @value.Goal annotated">
+                                <span style="width:@Width(value.Coverage)"></span>
+                            </div>
+                            <div class="balance-sub">
+                                @if (value.FarBehind) { <span class="state state-stale"><i class="bi bi-exclamation-circle"></i>Far behind</span> }
+                                <span>@AdminUi.Percent(value.Goal - value.Shortfall, value.Goal) of goal</span>
+                                <span>@value.CombinationsBehind of @value.Combinations combinations behind</span>
+                                <span>@value.Open.ToString("N0") open</span>
+                            </div>
+                        </li>
+                    }
+                </ul>
+            </div>
+        }
+    </div>
+</section>
+
+<section class="admin-card">
+    <div class="admin-card-header">
+        <div>
+            <h2 class="admin-card-title">Priority combinations</h2>
+            <p class="admin-card-note">
+                Furthest from the goal first; among equals, the one needing most images. "Specialists on it" are approved specialists whose
+                selection includes the combination. Use a participant's page to put a combination first in their image order.
+            </p>
+        </div>
+    </div>
+    @if (r.Gaps.Count == 0)
+    {
+        <div class="empty-state"><i class="bi bi-check2-circle"></i>@(r.Combinations == 0 ? "No images match these settings." : "Every combination has reached the goal.")</div>
+    }
+    else
+    {
+        <div class="admin-table-wrap">
+            <table class="table table-hover admin-table align-middle analysis-table">
+                <thead>
+                    <tr>
+                        <th class="num">#</th>
+                        <th>Modality</th>
+                        <th>Speciality</th>
+                        <th>Body region</th>
+                        <th>Done / goal</th>
+                        <th class="num">Still needed</th>
+                        <th class="num">Open</th>
+                        <th class="num d-none d-lg-table-cell">In progress</th>
+                        <th class="num d-none d-lg-table-cell">Images</th>
+                        <th>Specialists on it</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (var index = 0; index < r.Gaps.Count; index++)
+                    {
+                        var gap = r.Gaps[index];
+                        var link = ImagesLink(gap);
+                        <tr>
+                            <td class="num muted">@(index + 1)</td>
+                            <td>@Name(gap.Modality)</td>
+                            <td>@Name(gap.Speciality)</td>
+                            <td>@Name(gap.BodyRegion)</td>
+                            <td class="coverage-cell">
+                                <div class="balance-bar" role="img" aria-label="@gap.Done of a goal of @gap.Goal"><span style="width:@Width(gap.Coverage)"></span></div>
+                                <span class="muted small">@gap.Done / @gap.Goal</span>
+                            </td>
+                            <td class="num fw-semibold">@(gap.Shortfall > 0 ? gap.Shortfall.ToString() : "—")</td>
+                            <td class="num">@gap.Open</td>
+                            <td class="num d-none d-lg-table-cell">@gap.InProgress</td>
+                            <td class="num d-none d-lg-table-cell">@gap.Images</td>
+                            <td>
+                                @if (gap.Specialists.Count == 0)
+                                {
+                                    <span class="state @(gap.Behind ? "state-stale" : "state-open")"><i class="bi bi-person-x"></i>Nobody</span>
+                                }
+                                else
+                                {
+                                    <span class="specialist-names" title="@string.Join(", ", gap.Specialists.Select(person => person.Name))">
+                                        <i class="bi bi-people muted" aria-hidden="true"></i>
+                                        @if (gap.Specialists.Count <= 2)
+                                        {
+                                            @foreach (var (person, i) in gap.Specialists.Select((person, i) => (person, i)))
+                                            {
+                                                @(i > 0 ? ", " : "")<a asp-controller="Participants" asp-action="Details" asp-route-id="@person.Id">@person.Name</a>
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <a asp-controller="Participants" asp-action="Details" asp-route-id="@gap.Specialists[0].Id">@gap.Specialists[0].Name</a>
+                                            <text> and @(gap.Specialists.Count - 1) more</text>
+                                        }
+                                    </span>
+                                }
+                            </td>
+                            <td class="text-nowrap">
+                                @if (link != null && gap.Open > 0)
+                                {
+                                    <a class="small" href="@link" title="The open images in this combination">Images <i class="bi bi-arrow-right-short" aria-hidden="true"></i></a>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="pager"><span>@r.Gaps.Count.ToString("N0") @(q.All ? "combinations" : "combinations behind the goal")</span></div>
+    }
+</section>

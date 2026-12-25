@@ -4,11 +4,13 @@ using CliniMark.Infrastructure.Data;
 using CliniMark.Infrastructure.Repositories;
 using CliniMark.Infrastructure.Services;
 using CliniMark.Infrastructure.Services.Admin;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Npgsql;
 
@@ -66,8 +68,8 @@ public sealed class PostgreSqlAdminTests
             Assert.Equal(1, overview.PartialLocks);
             Assert.Equal(2, overview.ActiveNow);
             Assert.Equal(2, (await queries.GetLocksAsync()).Count);
-            Assert.Equal(3, (await queries.GetImagesAsync(new ImageQuery { Speciality = "cardiology" })).Total);
-            Assert.Single((await queries.GetImagesAsync(new ImageQuery { SpecialistStatus = "partial" })).Items);
+            Assert.Equal(3, (await queries.GetImagesAsync(new ImageQuery { Speciality = ["cardiology"] })).Total);
+            Assert.Single((await queries.GetImagesAsync(new ImageQuery { SpecialistStatus = ["partial"] })).Items);
             Assert.Single((await queries.GetImagesAsync(new ImageQuery { Search = "marg" })).Items);
             Assert.Equal(2, (await queries.GetParticipantsAsync()).Count);
             Assert.NotNull(await queries.GetParticipantAsync(specialist.Id));
@@ -120,6 +122,96 @@ public sealed class PostgreSqlAdminTests
             Assert.True(full.Length > 0);
             await using var masks = await export.CreateMasksArchiveAsync(IdentityMode.Pseudonymous);
             Assert.True(masks.Length > 0);
+        }
+        finally
+        {
+            // Delete only this test's newly created GUID schema in the explicitly isolated test database.
+            await using var cleanup = new NpgsqlCommand($"DROP SCHEMA \"{schema}\" CASCADE", setup);
+            await cleanup.ExecuteNonQueryAsync();
+        }
+    }
+
+    // The 2026-12-25 tools on PostgreSQL: several values per filter, the image count, the analysis, a participant's
+    // images by category, the order of their images, and removing a participant with their work moved to another.
+    [PostgreSqlFact]
+    [Trait("Category", "PostgreSQL")]
+    public async Task AnalysisImageOrderAndRemovalRunOnPostgreSql()
+    {
+        var builder = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("CLINIMARK_TEST_POSTGRES_CONNECTION")!);
+        Assert.StartsWith("clinimark_audit_", builder.Database);
+        Assert.Contains(builder.Host, new[] { "localhost", "127.0.0.1", "::1" });
+        var schema = "audit_analysis_" + Guid.NewGuid().ToString("N");
+        await using var setup = new NpgsqlConnection(builder.ConnectionString);
+        await setup.OpenAsync();
+        await using (var command = new NpgsqlCommand($"CREATE SCHEMA \"{schema}\"", setup)) await command.ExecuteNonQueryAsync();
+        builder.SearchPath = schema;
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddHttpContextAccessor();
+        services.AddDataProtection().UseEphemeralDataProtectionProvider();
+        services.AddDbContext<MedDataDbContext>(options => options.UseNpgsql(builder.ConnectionString));
+        services.AddIdentity<User, IdentityRole>().AddEntityFrameworkStores<MedDataDbContext>().AddDefaultTokenProviders();
+        await using var provider = services.BuildServiceProvider();
+        try
+        {
+            using var scope = provider.CreateScope();
+            T Get<T>() where T : notnull => scope.ServiceProvider.GetRequiredService<T>();
+            var context = Get<MedDataDbContext>();
+            await context.GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
+            var users = Get<UserManager<User>>();
+            foreach (var role in new[] { "Professional", "Medical_Student" }) await Get<RoleManager<IdentityRole>>().CreateAsync(new IdentityRole(role));
+            var first = Person("first", "specialist");
+            var second = Person("second", "specialist");
+            first.ImageModality = "ct,mri";
+            first.Speciality = "cardiology,neurology";
+            first.BodyRegion = "";
+            second.CreatedAt = first.CreatedAt!.Value.AddMinutes(1);
+            foreach (var user in new[] { first, second })
+            {
+                user.AccessStatus = ParticipantAccess.Approved;
+                Assert.True((await users.CreateAsync(user, "PersonalPassword1!")).Succeeded);
+                await users.AddToRoleAsync(user, "Professional");
+            }
+            var labels = new[] { ("CT", "Cardiology", "Thorax"), ("CT", " cardiology ", "thorax"), ("MRI", "Neurology", "Brain"), ("MRI", "Neurology", "Brain"), ("X-ray", "Orthopedics", "Spine") };
+            for (var id = 1; id <= labels.Length; id++)
+            {
+                context.MedDatas.Add(new() { Id = id, ImageUrl = $"https://example.test/{id}.png", Modality = labels[id - 1].Item1, Speciality = labels[id - 1].Item2, BodyRegion = labels[id - 1].Item3 });
+                context.MedDataKeywords.Add(new MedDataKeyword { MedDataId = id, Keyword = "finding" });
+            }
+            await context.SaveChangesAsync();
+
+            var queries = new AdminQueryService(context, new MemoryCache(new MemoryCacheOptions()), Options.Create(new AdminOptions()));
+            Assert.Equal(4, (await queries.GetImagesAsync(new ImageQuery { Modality = ["ct", "MRI"], SpecialistStatus = ["open", "done"] })).Total);
+            Assert.Equal(new ImageSummary(5, 0, 0, 0), await queries.GetImageSummaryAsync(new ImageQuery()));
+
+            // First's order puts brain MRIs first, although the CT images have lower ids.
+            var participants = new ParticipantAdminService(context, users);
+            Assert.True((await participants.AddPriorityAsync(first.Id, "mri", "neurology", "brain", "admin")).Released);
+            var repository = new MedDataRepository(context);
+            var (given, _) = await repository.GetNthMedDataBySpecialityAndPositionAsync(first.Speciality, "professional", first.BodyRegion, first.ImageModality, first.Id);
+            Assert.Equal(3, given!.Id);
+            Assert.True((await repository.SaveProfessionalAsync(first, new AnnotatedMedData
+            {
+                MedDataId = 3, ExtractedKeyword = "finding", PressedButton = "Save and Next Term", BoxCoordinates = Coordinates, Timestamps = "(900,2100)"
+            })).Success);
+
+            var analysis = await queries.GetAnalysisAsync(new AnalysisQuery { Goal = 2 });
+            Assert.Equal((3, 5), (analysis.Combinations, analysis.ImagesNeeded));
+            // Nothing is complete yet: the two combinations needing two images come first, the one with more open images ahead.
+            Assert.Equal(["cardiology", "neurology", "orthopedics"], analysis.Gaps.Select(gap => gap.Speciality));
+            var detail = (await queries.GetParticipantAsync(first.Id))!;
+            var breakdown = await queries.GetParticipantBreakdownAsync(detail, null, null, null);
+            // Every term of image 3 is answered, so it counts as completed by them and no longer as waiting.
+            Assert.Equal((2, 1, 3), (breakdown.Rows.Count, breakdown.DoneByThem, breakdown.RemainingForThem));
+            Assert.Single(await queries.GetPrioritiesAsync(detail.Row.Person));
+
+            // Removing first moves their answer and their unfinished image to second.
+            Assert.True((await participants.RemoveAsync(first.Id, second.Id, "admin")).Released);
+            context.ChangeTracker.Clear();
+            Assert.Equal(second.Email, (await context.AnnotatedMedDatas.SingleAsync()).Email);
+            Assert.Equal(second.Id, (await context.MedDatas.SingleAsync(image => image.Id == 3)).LockedByUserId);
+            Assert.Equal(["second"], (await queries.GetParticipantsAsync()).Select(row => row.Person.Id));
+            Assert.Empty(await context.ParticipantPriorities.ToListAsync());
         }
         finally
         {

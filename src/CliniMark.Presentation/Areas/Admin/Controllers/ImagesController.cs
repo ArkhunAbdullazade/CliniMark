@@ -8,7 +8,8 @@ namespace CliniMark.Presentation.Areas.Admin.Controllers;
 public class ImagesController(AdminQueryService queries, AssignmentAdminService assignments) : AdminController
 {
     public async Task<IActionResult> Index([FromQuery] ImageQuery query, CancellationToken cancellationToken) =>
-        View(new ImagesViewModel(await queries.GetImagesAsync(query, cancellationToken), query, await queries.GetCategoryOptionsAsync(cancellationToken)));
+        View(new ImagesViewModel(await queries.GetImagesAsync(query, cancellationToken), query, await queries.GetCategoryOptionsAsync(cancellationToken),
+            await queries.GetImageSummaryAsync(query, cancellationToken)));
 
     // Opened from a participant's page, the image page also steps through that participant's images (Previous and Next).
     public async Task<IActionResult> Details(int id, string? participant, CancellationToken cancellationToken)

@@ -1,0 +1,109 @@
+@model ParticipantPageModel
+@*
+    The participant's images by combination of modality, speciality and body region, within the categories chosen here
+    (their own selection when none are chosen): what they completed, and what is still waiting for them.
+*@
+@{
+    var person = Model.Detail.Row.Person;
+    var b = Model.Breakdown;
+    var allLabel = b.TheirSelection ? "Their selection" : "All";
+    var returnUrl = AdminUi.CurrentUrl(Context.Request);
+    var inOrder = Model.Priorities.Select(step => (step.Modality, step.Speciality, step.BodyRegion)).ToHashSet();
+    static string Name(string value) => AdminUi.Label(value);
+    var work = person.IsStudent ? "groups saved" : "completed";
+}
+<section class="admin-card mb-3" id="by-category">
+    <div class="admin-card-header">
+        <div>
+            <h2 class="admin-card-title"><i class="bi bi-grid-3x3-gap" aria-hidden="true"></i> Images by category</h2>
+            <p class="admin-card-note">
+                For every combination of modality, speciality and body region you pick here: what @person.DisplayName @(person.IsStudent ? "annotated" : "completed"),
+                and what is still waiting for them. With nothing picked, their own selection is shown.
+            </p>
+        </div>
+    </div>
+    <form class="filter-bar" method="get" action="@Url.Action("Details", new { id = person.Id })#by-category">
+        <partial name="_MultiSelect" model='MultiSelectModel.For("modality", "Modality", Model.Categories.Modalities, b.TheirSelection ? null : b.Modalities, allLabel, "bd-modality")' />
+        <partial name="_MultiSelect" model='MultiSelectModel.For("speciality", "Speciality", Model.Categories.Specialities, b.TheirSelection ? null : b.Specialities, allLabel, "bd-speciality")' />
+        <partial name="_MultiSelect" model='MultiSelectModel.For("bodyRegion", "Body region", Model.Categories.BodyRegions, b.TheirSelection ? null : b.BodyRegions, allLabel, "bd-bodyRegion")' />
+        <div class="filter-actions">
+            <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-search" aria-hidden="true"></i> Show</button>
+            @if (!b.TheirSelection)
+            {
+                <a class="btn btn-sm btn-outline-secondary" href="@Url.Action("Details", new { id = person.Id })#by-category">Their selection</a>
+            }
+        </div>
+    </form>
+    <div class="breakdown-totals">
+        <div><span class="breakdown-value">@b.DoneByThem.ToString("N0")</span> <span class="breakdown-label">@work by them</span></div>
+        <div><span class="breakdown-value">@b.RemainingForThem.ToString("N0")</span> <span class="breakdown-label">still waiting for them</span></div>
+        @if (b.InProgressByThem > 0)
+        {
+            <div><span class="breakdown-value">@b.InProgressByThem.ToString("N0")</span> <span class="breakdown-label">started, not finished</span></div>
+        }
+        <div><span class="breakdown-value muted">@b.DoneByOthers.ToString("N0")</span> <span class="breakdown-label">done by others</span></div>
+        <div><span class="breakdown-value muted">@b.Images.ToString("N0")</span> <span class="breakdown-label">images in these categories</span></div>
+    </div>
+    @if (b.Rows.Count == 0)
+    {
+        <div class="empty-state"><i class="bi bi-grid-3x3-gap"></i>No images in these categories.</div>
+    }
+    else
+    {
+        <div class="admin-table-wrap breakdown-wrap">
+            <table class="table table-hover admin-table align-middle">
+                <thead>
+                    <tr>
+                        <th>Modality</th>
+                        <th>Speciality</th>
+                        <th>Body region</th>
+                        <th class="num">@(person.IsStudent ? "Done by them" : "Completed by them")</th>
+                        <th class="num">Waiting for them</th>
+                        <th class="num d-none d-md-table-cell">Done by others</th>
+                        <th class="num d-none d-lg-table-cell">Open in study</th>
+                        <th class="num d-none d-lg-table-cell">Images</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in b.Rows)
+                    {
+                        var key = (item.Modality, item.Speciality, item.BodyRegion);
+                        var missing = item.Modality.Length == 0 || item.Speciality.Length == 0 || item.BodyRegion.Length == 0;
+                        <tr class="@(item.InTheirSelection ? "" : "is-outside")">
+                            <td>@Name(item.Modality)</td>
+                            <td>@Name(item.Speciality)</td>
+                            <td>@Name(item.BodyRegion)</td>
+                            <td class="num fw-semibold">@item.DoneByThem@(item.InProgressByThem > 0 ? $" (+{item.InProgressByThem} started)" : "")</td>
+                            <td class="num">
+                                @if (item.InTheirSelection) { @item.RemainingForThem }
+                                else { <span class="muted" title="Outside their selection, so they don't get these images">outside selection</span> }
+                            </td>
+                            <td class="num d-none d-md-table-cell">@item.DoneByOthers</td>
+                            <td class="num d-none d-lg-table-cell">@item.OpenInStudy</td>
+                            <td class="num d-none d-lg-table-cell">@item.Images</td>
+                            <td class="text-end">
+                                @if (inOrder.Contains(key))
+                                {
+                                    <span class="state state-open"><i class="bi bi-list-ol"></i>In their order</span>
+                                }
+                                else if (item.InTheirSelection && !missing && item.RemainingForThem > 0)
+                                {
+                                    <form method="post" asp-action="AddPriority" asp-route-id="@person.Id" class="d-inline">
+                                        <input type="hidden" name="modality" value="@item.Modality" />
+                                        <input type="hidden" name="speciality" value="@item.Speciality" />
+                                        <input type="hidden" name="bodyRegion" value="@item.BodyRegion" />
+                                        <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                        <button class="btn btn-sm btn-outline-secondary text-nowrap" type="submit" title="Add to the end of their image order">
+                                            <i class="bi bi-plus-lg" aria-hidden="true"></i> Add to order
+                                        </button>
+                                    </form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
