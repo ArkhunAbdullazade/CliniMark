@@ -1,0 +1,37 @@
+@model MultiSelectModel
+@*
+    A filter that takes several values: a dropdown of tick boxes, submitted as repeated query values (name=a&name=b).
+    Nothing ticked means no filter ("All"). admin.js keeps the button's summary in step and submits the form when the
+    dropdown closes after a change, so ticking several values costs one page load.
+*@
+@{
+    var id = Model.Id ?? $"ms-{Model.Name}";
+    var chosen = Model.Options.Where(option => Model.Selected.Contains(option.Value)).ToList();
+    var summary = chosen.Count switch { 0 => Model.AllLabel, 1 => chosen[0].Label, _ => $"{chosen.Count} selected" };
+}
+<div class="multi-select dropdown" data-multi-select data-all-label="@Model.AllLabel">
+    <label class="form-label" id="@id-label" for="@id">@Model.Label</label>
+    <button class="form-select form-select-sm multi-select-toggle @(chosen.Count > 0 ? "has-choice" : "")" type="button" id="@id"
+            data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="@string.Join(", ", chosen.Select(option => option.Label))">
+        <span data-multi-select-summary>@summary</span>
+    </button>
+    <div class="dropdown-menu multi-select-menu" aria-labelledby="@id-label">
+        @if (Model.Options.Count > 8)
+        {
+            <input class="form-control form-control-sm multi-select-search" type="search" placeholder="Search" aria-label="Search @Model.Label.ToLowerInvariant()" data-multi-select-search autocomplete="off" />
+        }
+        <div class="multi-select-tools">
+            <button type="button" class="btn btn-link btn-sm" data-multi-select-all>Select all</button>
+            <button type="button" class="btn btn-link btn-sm" data-multi-select-none>Clear</button>
+        </div>
+        <div class="multi-select-options" role="group" aria-labelledby="@id-label">
+            @foreach (var option in Model.Options)
+            {
+                <label class="form-check multi-select-option" data-label="@option.Label.ToLowerInvariant()">
+                    <input class="form-check-input" type="checkbox" name="@Model.Name" value="@option.Value" checked="@Model.Selected.Contains(option.Value)" />
+                    <span class="form-check-label">@option.Label</span>
+                </label>
+            }
+        </div>
+    </div>
+</div>

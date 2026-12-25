@@ -1,6 +1,6 @@
-@model ParticipantDetail
+@model ParticipantPageModel
 @{
-    var row = Model.Row;
+    var row = Model.Detail.Row;
     var person = row.Person;
     ViewData["Title"] = person.DisplayName;
     ViewData["Subtitle"] = $"{AdminUi.RoleLabel(person.Role)} · {person.Code}";
@@ -20,7 +20,7 @@
 }
 
 <link rel="stylesheet" href="~/css/authForms.css" asp-append-version="true" />
-<partial name="_Access" model="Model" />
+<partial name="_Access" model="Model.Detail" />
 
 <div class="admin-grid admin-grid-tiles mb-3">
     <div class="admin-card stat-tile">
@@ -55,6 +55,9 @@
         <div class="stat-sub">Signed up <time datetime="@AdminUi.Iso(person.CreatedAt)" data-local="date"></time></div>
     </div>
 </div>
+
+<partial name="_ImageOrder" model="Model" />
+<partial name="_Breakdown" model="Model" />
 
 <div class="row g-3">
     <div class="col-xl-4">
@@ -95,7 +98,7 @@
                     <p class="admin-card-note">Current locks first, then the most recent saves. Open an image to step through them with Previous and Next.</p>
                 </div>
             </div>
-            @if (Model.Work.Count == 0)
+            @if (Model.Detail.Work.Count == 0)
             {
                 <div class="empty-state"><i class="bi bi-image"></i>No saved work yet.</div>
             }
@@ -105,7 +108,7 @@
                     <table class="table table-hover admin-table align-middle">
                         <thead><tr><th>Image</th><th>Status</th><th class="num">@(person.IsStudent ? "Groups" : "Terms answered")</th><th>Last save</th></tr></thead>
                         <tbody>
-                            @foreach (var work in Model.Work)
+                            @foreach (var work in Model.Detail.Work)
                             {
                                 <tr>
                                     <td>
@@ -128,6 +131,8 @@
         </section>
     </div>
 </div>
+
+<partial name="_Remove" model="Model" />
 
 @section Scripts {
     <script src="~/js/imageFilters.js" asp-append-version="true"></script>

@@ -215,8 +215,8 @@ public sealed class AdminServicesTests
         await using var db = await AdminDatabase.CreateAsync();
         await db.AssignAsync(db.First);
 
-        var inProgress = await db.Queries.GetImagesAsync(new ImageQuery { SpecialistStatus = "in-progress" });
-        var dermatology = await db.Queries.GetImagesAsync(new ImageQuery { Speciality = "dermatology" });
+        var inProgress = await db.Queries.GetImagesAsync(new ImageQuery { SpecialistStatus = ["in-progress"] });
+        var dermatology = await db.Queries.GetImagesAsync(new ImageQuery { Speciality = ["dermatology"] });
         var byTerm = await db.Queries.GetImagesAsync(new ImageQuery { Search = "margin" });
 
         Assert.Equal(db.First.Id, Assert.Single(inProgress.Items).SpecialistHolder?.Id);
@@ -617,7 +617,7 @@ public sealed class AdminServicesTests
         Assert.Equal(2, (await db.AssignAsync(db.Student, true)).MedData?.Id);
         var overview = await db.Queries.GetOverviewAsync(true);
         Assert.Equal(2, overview.TotalImages);
-        var row = Assert.Single((await db.Queries.GetImagesAsync(new ImageQuery { SpecialistStatus = "removed" })).Items);
+        var row = Assert.Single((await db.Queries.GetImagesAsync(new ImageQuery { SpecialistStatus = ["removed"] })).Items);
         Assert.True(row.Removed);
         var audit = await db.Context.AdminActions.AsNoTracking().SingleAsync();
         Assert.Equal("remove-image", audit.Action);

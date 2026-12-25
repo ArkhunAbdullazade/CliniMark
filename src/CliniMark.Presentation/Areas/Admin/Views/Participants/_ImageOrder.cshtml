@@ -1,0 +1,106 @@
+@model ParticipantPageModel
+@*
+    The order the study team set for this participant's images (ParticipantPriorities). Each new image comes from the
+    first step that still has an image for them within their own selection; then the rest of their selection follows.
+*@
+@{
+    var person = Model.Detail.Row.Person;
+    var steps = Model.Priorities;
+    var returnUrl = AdminUi.CurrentUrl(Context.Request);
+    static string Name(string? value, string any) => value == null ? any : AdminUi.Label(value);
+    // Only values within their own selection can give them images; an empty list in their selection allows every value.
+    IReadOnlyList<string> Choices(string[] theirs, IReadOnlyList<string> all) => theirs.Length == 0 ? all : all.Where(theirs.Contains).ToList();
+    var choices = new[]
+    {
+        ("modality", "Modality", "Any modality", Choices(person.Filters.Modalities, Model.Categories.Modalities)),
+        ("speciality", "Speciality", "Any speciality", Choices(person.Filters.Specialities, Model.Categories.Specialities)),
+        ("bodyRegion", "Body region", "Any body region", Choices(person.Filters.BodyRegions, Model.Categories.BodyRegions))
+    };
+}
+<section class="admin-card mb-3" id="image-order">
+    <div class="admin-card-header">
+        <div>
+            <h2 class="admin-card-title"><i class="bi bi-list-ol" aria-hidden="true"></i> Image order</h2>
+            <p class="admin-card-note">
+                Choose what @person.DisplayName annotates first. Each new image comes from the first step below that still has images for them,
+                always within their own selection. When every step is used up, they continue with the rest of their selection as usual.
+                An image they already have open stays theirs until they finish or skip it.
+            </p>
+        </div>
+    </div>
+    <div class="admin-card-body">
+        @if (!person.HasAccess)
+        {
+            <p class="muted small mb-2">They aren't approved yet, so the order starts once they are.</p>
+        }
+        @if (steps.Count == 0)
+        {
+            <p class="muted mb-3">No order set: they get the images in their selection in the usual order.</p>
+        }
+        else
+        {
+            <ol class="order-list">
+                @foreach (var step in steps)
+                {
+                    <li class="order-step @(!step.InTheirSelection || step.LeftForThem == 0 ? "is-skipped" : "")">
+                        <span class="order-number" aria-hidden="true">@step.Position</span>
+                        <div class="order-what">
+                            <div class="order-name">@Name(step.Modality, "Any modality") · @Name(step.Speciality, "any speciality") · @Name(step.BodyRegion, "any body region")</div>
+                            <div class="order-sub">
+                                @if (!step.InTheirSelection)
+                                {
+                                    <span class="state state-stale"><i class="bi bi-exclamation-circle"></i>Outside their selection, so it's skipped</span>
+                                }
+                                else if (step.LeftForThem == 0)
+                                {
+                                    <span class="state state-open"><i class="bi bi-check2"></i>Nothing left here for them, so it's skipped</span>
+                                }
+                                else
+                                {
+                                    <span>@step.LeftForThem @(step.LeftForThem == 1 ? "image" : "images") left for them</span>
+                                }
+                            </div>
+                        </div>
+                        <div class="order-actions">
+                            @foreach (var (change, icon, label, disabled) in new[]
+                            {
+                                ("up", "bi-arrow-up", "Move up", step.Position == 1),
+                                ("down", "bi-arrow-down", "Move down", step.Position == steps.Count),
+                                ("remove", "bi-x-lg", "Remove this step", false)
+                            })
+                            {
+                                <form method="post" asp-action="ChangePriority" asp-route-id="@person.Id">
+                                    <input type="hidden" name="step" value="@step.Id" />
+                                    <input type="hidden" name="change" value="@change" />
+                                    <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                    <button class="btn btn-sm @(change == "remove" ? "btn-outline-danger" : "btn-outline-secondary")" type="submit" disabled="@disabled"
+                                            aria-label="@label: step @step.Position" title="@label"><i class="bi @icon" aria-hidden="true"></i></button>
+                                </form>
+                            }
+                        </div>
+                    </li>
+                }
+            </ol>
+        }
+        <form method="post" asp-action="AddPriority" asp-route-id="@person.Id" class="order-add">
+            <input type="hidden" name="returnUrl" value="@returnUrl" />
+            @foreach (var (name, label, any, values) in choices)
+            {
+                <div>
+                    <label class="form-label" for="order-@name">@label</label>
+                    <select class="form-select form-select-sm" id="order-@name" name="@name">
+                        <option value="">@any</option>
+                        @foreach (var value in values)
+                        {
+                            <option value="@value">@AdminUi.Label(value)</option>
+                        }
+                    </select>
+                </div>
+            }
+            <div class="order-add-button">
+                <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add as step @(steps.Count + 1)</button>
+            </div>
+        </form>
+        <p class="muted small mt-2 mb-0">You can also add a combination from the table below.</p>
+    </div>
+</section>

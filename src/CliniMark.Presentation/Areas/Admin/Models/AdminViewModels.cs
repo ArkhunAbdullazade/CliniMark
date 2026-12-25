@@ -1,6 +1,7 @@
 using System.Globalization;
 using CliniMark.Core.Models;
 using CliniMark.Infrastructure.Services.Admin;
+using CliniMark.Presentation.Dtos;
 using Microsoft.AspNetCore.Http.Extensions;
 using Microsoft.AspNetCore.WebUtilities;
 
@@ -8,7 +9,22 @@ namespace CliniMark.Presentation.Areas.Admin.Models;
 
 public sealed record DashboardViewModel(OverviewStats Stats, TimeSpan StaleAfter, ProblemSummary Problems, MetadataCheckSummary MetadataChecks);
 
-public sealed record ImagesViewModel(Paged<ImageRow> Images, ImageQuery Query, CategoryOptions Categories);
+public sealed record ImagesViewModel(Paged<ImageRow> Images, ImageQuery Query, CategoryOptions Categories, ImageSummary Summary);
+
+public sealed record AnalysisViewModel(AnalysisResult Result, CategoryOptions Categories);
+
+/// <summary>The participant page: their work, and the study team's tools for their images.</summary>
+public sealed record ParticipantPageModel(ParticipantDetail Detail, ParticipantBreakdown Breakdown, IReadOnlyList<PriorityRow> Priorities,
+    CategoryOptions Categories, IReadOnlyList<Person> MoveTargets);
+
+/// <summary>One multi-choice filter (Shared/_MultiSelect): values are lower case, labels as shown.</summary>
+public sealed record MultiSelectModel(string Name, string Label, IReadOnlyList<(string Value, string Label)> Options, IReadOnlyCollection<string> Selected,
+    string AllLabel = "All", string? Id = null)
+{
+    public static MultiSelectModel For(string name, string label, IEnumerable<string> values, IEnumerable<string>? selected, string allLabel = "All", string? id = null) =>
+        new(name, label, values.Select(value => (value, AdminUi.Label(value))).ToList(),
+            (selected ?? []).Select(value => value.Trim().ToLowerInvariant()).ToHashSet(), allLabel, id);
+}
 
 public sealed record LocksViewModel(IReadOnlyList<LockRow> Locks, TimeSpan StaleAfter)
 {
@@ -122,14 +138,26 @@ public static class AdminUi
 
     public static string Title(string value) => value.Length == 0 ? value : char.ToUpperInvariant(value[0]) + value[1..];
 
+    // A stored category value (lower case) as the study's lists write it, such as "mri" as MRI; a value no list knows
+    // keeps its first letter capitalised, and an empty one reads "(missing)".
+    public static string Label(string? value)
+    {
+        var text = value?.Trim() ?? "";
+        if (text.Length == 0) return "(missing)";
+        return ImageFilterOptions.ImageModalities.Concat(ImageFilterOptions.Specialities).Concat(ImageFilterOptions.BodyRegions)
+            .FirstOrDefault(option => string.Equals(option, text, StringComparison.OrdinalIgnoreCase)) ?? Title(text);
+    }
+
     /// <summary>The current URL with one query value replaced (paging, tabs), keeping every filter.</summary>
+    // A filter that takes several values repeats its key (speciality=a&speciality=b); each value is kept as it came.
     public static string With(HttpRequest request, string key, string? value, string? path = null)
     {
-        var query = QueryHelpers.ParseQuery(request.QueryString.Value).ToDictionary(pair => pair.Key, pair => pair.Value.ToString());
-        if (string.IsNullOrEmpty(value)) query.Remove(key);
-        else query[key] = value;
-        var builder = new QueryBuilder(query.Where(pair => !string.IsNullOrEmpty(pair.Value)));
-        return (path ?? request.PathBase + request.Path) + builder.ToQueryString();
+        var pairs = QueryHelpers.ParseQuery(request.QueryString.Value)
+            .Where(pair => !string.Equals(pair.Key, key, StringComparison.OrdinalIgnoreCase))
+            .SelectMany(pair => pair.Value.Where(item => !string.IsNullOrEmpty(item)).Select(item => new KeyValuePair<string, string>(pair.Key, item!)))
+            .ToList();
+        if (!string.IsNullOrEmpty(value)) pairs.Add(new KeyValuePair<string, string>(key, value));
+        return (path ?? request.PathBase + request.Path) + new QueryBuilder(pairs).ToQueryString();
     }
 
     public static string CurrentUrl(HttpRequest request) => request.PathBase + request.Path + request.QueryString;

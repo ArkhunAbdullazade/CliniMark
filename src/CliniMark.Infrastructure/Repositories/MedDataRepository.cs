@@ -59,10 +59,20 @@ public class MedDataRepository : IMedDataRepository
         }
 
         // An image someone skipped stays open for everyone else, but is never offered to them again.
-        assigned ??= await eligible.Where(image => isStudent
-                ? image.LockedByStudentUserId == null
-                : image.LockedByUserId == null && !context.ImageSkips.Any(skip => skip.MedDataId == image.Id && skip.UserId == userId))
-            .OrderBy(image => image.Id).FirstOrDefaultAsync();
+        var free = eligible.Where(image => isStudent
+            ? image.LockedByStudentUserId == null
+            : image.LockedByUserId == null && !context.ImageSkips.Any(skip => skip.MedDataId == image.Id && skip.UserId == userId));
+        // The order the study team set for this participant comes first, step by step, always within their own selection.
+        if (assigned == null)
+        {
+            foreach (var step in await context.ParticipantPriorities.AsNoTracking().Where(priority => priority.UserId == userId)
+                         .OrderBy(priority => priority.Position).ThenBy(priority => priority.Id).ToListAsync())
+            {
+                assigned = await MatchingStep(free, step).OrderBy(image => image.Id).FirstOrDefaultAsync();
+                if (assigned != null) break;
+            }
+        }
+        assigned ??= await free.OrderBy(image => image.Id).FirstOrDefaultAsync();
         if (assigned != null)
         {
             // Every page load by the holder refreshes the lock time, so only abandoned locks look idle.
@@ -677,6 +687,18 @@ public class MedDataRepository : IMedDataRepository
             query = query.Where(image => image.BodyRegion != null && filters.BodyRegions.Contains(image.BodyRegion.Trim().ToLower()));
         if (filters.Modalities.Length > 0)
             query = query.Where(image => image.Modality != null && filters.Modalities.Contains(image.Modality.Trim().ToLower()));
+        return query;
+    }
+
+    /// <summary>The images one step of a participant's order covers; a blank value matches any value.</summary>
+    public static IQueryable<MedData> MatchingStep(IQueryable<MedData> query, ParticipantPriority step)
+    {
+        if (ParticipantPriority.Clean(step.Modality) is { } modality)
+            query = query.Where(image => image.Modality != null && image.Modality.Trim().ToLower() == modality);
+        if (ParticipantPriority.Clean(step.Speciality) is { } speciality)
+            query = query.Where(image => image.Speciality != null && image.Speciality.Trim().ToLower() == speciality);
+        if (ParticipantPriority.Clean(step.BodyRegion) is { } bodyRegion)
+            query = query.Where(image => image.BodyRegion != null && image.BodyRegion.Trim().ToLower() == bodyRegion);
         return query;
     }
 

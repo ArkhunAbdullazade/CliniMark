@@ -151,4 +151,183 @@ public sealed class ParticipantAdminService
         await transaction.CommitAsync(cancellationToken);
         return new ReleaseResult(true, $"Email corrected. {answers + groups} saved row(s) moved with it. They now sign in with the new address and their existing password.");
     }
+
+    /// <summary>
+    /// Removes a participant from the study. Their account is closed (they can no longer annotate, and signing in shows
+    /// that the account was closed) and hidden from the admin panel, but kept, so nobody else's export code changes.
+    /// With <paramref name="moveToUserId"/>, everything they saved moves to that participant of the same role first:
+    /// answers, earlier versions, own findings, label checks, image comments, time spent, and the locks on images with
+    /// saved work. If both have saved work on the same image nothing changes, because the two sets can't be merged.
+    /// Without it, their saved work stays in the data under "Removed account". Their other locks are released.
+    /// </summary>
+    public async Task<ReleaseResult> RemoveAsync(string userId, string? moveToUserId, string adminUserId, CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await MedDataRepository.BeginWorkflowAsync(context, cancellationToken);
+        var user = await userManager.FindByIdAsync(userId);
+        if (user == null || user.AccessStatus == ParticipantAccess.Removed) return new ReleaseResult(false, "This participant was already removed.");
+        var roles = await userManager.GetRolesAsync(user);
+        if (roles.Contains(IdentityService.AdminRole) || !roles.Any(role => role is "Professional" or "Medical_Student"))
+            return new ReleaseResult(false, "Only participant accounts can be removed here.");
+        var isStudent = roles.Contains("Medical_Student");
+        var name = string.IsNullOrWhiteSpace(user.FullName) ? "This participant" : user.FullName.Trim();
+        var email = user.Email;
+
+        User? target = null;
+        if (!string.IsNullOrWhiteSpace(moveToUserId))
+        {
+            target = await userManager.FindByIdAsync(moveToUserId);
+            if (target == null || target.Id == user.Id || target.AccessStatus == ParticipantAccess.Removed
+                || !await userManager.IsInRoleAsync(target, isStudent ? "Medical_Student" : "Professional"))
+                return new ReleaseResult(false, $"Choose another {(isStudent ? "student" : "specialist")} to receive the saved work. Nothing was changed.");
+        }
+
+        var moved = new Dictionary<string, int>();
+        var locksMoved = 0;
+        if (target != null)
+        {
+            var theirs = await ImagesWithWorkAsync(user.Id, email, isStudent, cancellationToken);
+            var overlap = theirs.Intersect(await ImagesWithWorkAsync(target.Id, target.Email, isStudent, cancellationToken)).Order().ToList();
+            if (overlap.Count > 0)
+                return new ReleaseResult(false, $"{name} and {target.FullName?.Trim() ?? "that participant"} both saved work on image {string.Join(", ", overlap.Take(10).Select(id => "#" + id))}{(overlap.Count > 10 ? $" and {overlap.Count - 10} more" : "")}, which can't be merged, so nothing was changed.");
+
+            moved["answers"] = isStudent
+                ? await context.AnnotatedByStudentsMedDatas.Where(item => item.Email == email).ExecuteUpdateAsync(set => set
+                    .SetProperty(item => item.Email, target.Email).SetProperty(item => item.FullName, target.FullName)
+                    .SetProperty(item => item.University, target.University).SetProperty(item => item.Position, target.Position)
+                    .SetProperty(item => item.ClinicalExperience, target.ClinicalExperience).SetProperty(item => item.OrcidId, target.OrcidId), cancellationToken)
+                : await context.AnnotatedMedDatas.Where(item => item.Email == email).ExecuteUpdateAsync(set => set
+                    .SetProperty(item => item.Email, target.Email).SetProperty(item => item.FullName, target.FullName)
+                    .SetProperty(item => item.University, target.University).SetProperty(item => item.Position, target.Position)
+                    .SetProperty(item => item.ClinicalExperience, target.ClinicalExperience).SetProperty(item => item.OrcidId, target.OrcidId), cancellationToken);
+            moved["earlierVersions"] = await context.AnswerRevisions.Where(item => item.UserId == user.Id)
+                .ExecuteUpdateAsync(set => set.SetProperty(item => item.UserId, target.Id), cancellationToken);
+            moved["ownFindings"] = await context.CustomAnnotations.Where(item => item.UserId == user.Id)
+                .ExecuteUpdateAsync(set => set.SetProperty(item => item.UserId, target.Id), cancellationToken);
+            moved["labelChecks"] = await context.MetadataChecks.Where(item => item.UserId == user.Id)
+                .ExecuteUpdateAsync(set => set.SetProperty(item => item.UserId, target.Id), cancellationToken);
+            moved["imageComments"] = await context.ImageComments.Where(item => item.UserId == user.Id)
+                .ExecuteUpdateAsync(set => set.SetProperty(item => item.UserId, target.Id), cancellationToken);
+            moved["timeEntries"] = await context.ImageTimes.Where(item => item.UserId == user.Id)
+                .ExecuteUpdateAsync(set => set.SetProperty(item => item.UserId, target.Id), cancellationToken);
+        }
+
+        // An image with saved work stays reserved for whoever now owns that work; every other lock goes back to the pool.
+        var locked = await context.MedDatas.Where(image => isStudent ? image.LockedByStudentUserId == user.Id : image.LockedByUserId == user.Id)
+            .ToListAsync(cancellationToken);
+        foreach (var image in locked)
+        {
+            if (isStudent) MedDataRepository.ClearStudentLock(image);
+            else if (target != null && await context.AnnotatedMedDatas.AnyAsync(answer => answer.MedDataId == image.Id && answer.Email == target.Email, cancellationToken))
+            {
+                image.LockedByUserId = target.Id;
+                locksMoved++;
+            }
+            else MedDataRepository.ClearProfessionalLock(image);
+        }
+        await context.ParticipantPriorities.Where(step => step.UserId == user.Id).ExecuteDeleteAsync(cancellationToken);
+
+        user.AccessStatus = ParticipantAccess.Removed;
+        user.AccessDecidedAt = DateTime.UtcNow;
+        user.AccessDecidedBy = adminUserId;
+        var update = await userManager.UpdateAsync(user);
+        if (!update.Succeeded) return new ReleaseResult(false, string.Join(" ", update.Errors.Select(error => error.Description)));
+        // Signs them out on their next request (the access check already refuses everything but the closed-account page).
+        await userManager.UpdateSecurityStampAsync(user);
+        // Their name, so the log still says who was removed once the account is hidden; never an address.
+        context.AdminActions.Add(AssignmentAdminService.Audit(adminUserId, "remove-participant", null, user.Id, new
+        {
+            name, movedTo = target?.Id, movedToName = target?.FullName, moved, locksMoved, locksReleased = locked.Count - locksMoved
+        }));
+        await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        var answers = moved.GetValueOrDefault("answers");
+        return new ReleaseResult(true, target == null
+            ? $"{name} was removed from the study and can no longer annotate."
+            : $"{name} was removed from the study. {answers} saved {(isStudent ? "group" : "answer")}{(answers == 1 ? "" : "s")} moved to {target.FullName?.Trim() ?? "the chosen participant"}{(locksMoved > 0 ? $", with {locksMoved} unfinished image{(locksMoved == 1 ? "" : "s")} now reserved for them" : "")}.");
+    }
+
+    private async Task<HashSet<int>> ImagesWithWorkAsync(string userId, string? email, bool isStudent, CancellationToken cancellationToken)
+    {
+        var images = isStudent
+            ? await context.AnnotatedByStudentsMedDatas.Where(item => item.Email == email).Select(item => item.MedDataId).ToListAsync(cancellationToken)
+            : await context.AnnotatedMedDatas.Where(item => item.Email == email).Select(item => item.MedDataId).ToListAsync(cancellationToken);
+        images.AddRange(await context.CustomAnnotations.Where(item => item.UserId == userId).Select(item => item.MedDataId).ToListAsync(cancellationToken));
+        images.AddRange(await context.MetadataChecks.Where(item => item.UserId == userId).Select(item => item.MedDataId).ToListAsync(cancellationToken));
+        images.AddRange(await context.ImageComments.Where(item => item.UserId == userId).Select(item => item.MedDataId).ToListAsync(cancellationToken));
+        return images.ToHashSet();
+    }
+
+    /// <summary>Adds a step to the end of a participant's image order. Blank values match any value.</summary>
+    public async Task<ReleaseResult> AddPriorityAsync(string userId, string? modality, string? speciality, string? bodyRegion, string adminUserId,
+        CancellationToken cancellationToken = default, Func<string, string>? label = null)
+    {
+        var user = await userManager.FindByIdAsync(userId);
+        if (user == null || user.AccessStatus == ParticipantAccess.Removed) return new ReleaseResult(false, "This participant no longer exists.");
+        var step = new ParticipantPriority
+        {
+            UserId = userId, Modality = ParticipantPriority.Clean(modality), Speciality = ParticipantPriority.Clean(speciality),
+            BodyRegion = ParticipantPriority.Clean(bodyRegion), CreatedAt = DateTime.UtcNow
+        };
+        if (step.Modality == null && step.Speciality == null && step.BodyRegion == null)
+            return new ReleaseResult(false, "Choose a modality, a speciality or a body region for this step.");
+        var steps = await StepsAsync(userId, cancellationToken);
+        if (steps.Any(item => item.Modality == step.Modality && item.Speciality == step.Speciality && item.BodyRegion == step.BodyRegion))
+            return new ReleaseResult(false, $"{Describe(step, label)} is already in their order.");
+        step.Position = steps.Count + 1;
+        context.ParticipantPriorities.Add(step);
+        context.AdminActions.Add(AssignmentAdminService.Audit(adminUserId, "add-image-order-step", null, userId,
+            new { step.Position, step.Modality, step.Speciality, step.BodyRegion }));
+        await context.SaveChangesAsync(cancellationToken);
+        return new ReleaseResult(true, $"Added step {step.Position}: {Describe(step, label)}.");
+    }
+
+    /// <summary>Moves a step one place up or down in a participant's image order, or removes it.</summary>
+    public async Task<ReleaseResult> ChangePriorityAsync(string userId, int stepId, string change, string adminUserId, CancellationToken cancellationToken = default,
+        Func<string, string>? label = null)
+    {
+        var steps = await StepsAsync(userId, cancellationToken);
+        var index = steps.FindIndex(item => item.Id == stepId);
+        if (index < 0) return new ReleaseResult(false, "That step is no longer in their order.");
+        var step = steps[index];
+        switch (change)
+        {
+            case "up" when index > 0:
+                (steps[index - 1], steps[index]) = (steps[index], steps[index - 1]);
+                break;
+            case "down" when index < steps.Count - 1:
+                (steps[index + 1], steps[index]) = (steps[index], steps[index + 1]);
+                break;
+            case "remove":
+                context.ParticipantPriorities.Remove(step);
+                steps.RemoveAt(index);
+                break;
+            case "up" or "down":
+                return new ReleaseResult(false, "That step can't move further.");
+            default:
+                return new ReleaseResult(false, "Unknown change.");
+        }
+        for (var position = 0; position < steps.Count; position++) steps[position].Position = position + 1;
+        context.AdminActions.Add(AssignmentAdminService.Audit(adminUserId, change == "remove" ? "remove-image-order-step" : "move-image-order-step", null, userId,
+            new { change, step.Modality, step.Speciality, step.BodyRegion }));
+        await context.SaveChangesAsync(cancellationToken);
+        return new ReleaseResult(true, change == "remove" ? $"Removed {Describe(step, label)} from their order." : $"Moved {Describe(step, label)} {change} to step {step.Position}.");
+    }
+
+    private Task<List<ParticipantPriority>> StepsAsync(string userId, CancellationToken cancellationToken) =>
+        context.ParticipantPriorities.Where(step => step.UserId == userId).OrderBy(step => step.Position).ThenBy(step => step.Id).ToListAsync(cancellationToken);
+
+    // The step in words for the admin's messages; label gives a value's display text (the admin pages pass the study's lists).
+    public static string Describe(ParticipantPriority step, Func<string, string>? label = null)
+    {
+        label ??= Title;
+        return string.Join(" · ", new[]
+        {
+            step.Modality is { } modality ? label(modality) : "Any modality",
+            step.Speciality is { } speciality ? label(speciality) : "any speciality",
+            step.BodyRegion is { } bodyRegion ? label(bodyRegion) : "any body region"
+        });
+    }
+
+    private static string Title(string value) => value.Length == 0 ? value : char.ToUpperInvariant(value[0]) + value[1..];
 }

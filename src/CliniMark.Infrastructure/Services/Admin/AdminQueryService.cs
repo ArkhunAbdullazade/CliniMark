@@ -129,38 +129,7 @@ public sealed class AdminQueryService
 
     public async Task<Paged<ImageRow>> GetImagesAsync(ImageQuery query, CancellationToken cancellationToken = default)
     {
-        var images = context.MedDatas.AsNoTracking();
-        var search = query.Search?.Trim();
-        if (!string.IsNullOrEmpty(search))
-        {
-            if (int.TryParse(search, out var id)) images = images.Where(image => image.Id == id);
-            else
-            {
-                var text = search.ToLower();
-                images = images.Where(image => (image.Pmcid != null && image.Pmcid.ToLower().Contains(text))
-                    || (image.Diagnosis != null && image.Diagnosis.ToLower().Contains(text))
-                    || (image.ImageDescription != null && image.ImageDescription.ToLower().Contains(text))
-                    || image.MedDataKeywords!.Any(keyword => keyword.Keyword != null && keyword.Keyword.ToLower().Contains(text)));
-            }
-        }
-        images = FilterCategories(images, query.Speciality, query.Modality, query.BodyRegion);
-        images = query.SpecialistStatus switch
-        {
-            "open" => images.Where(image => image.ExcludedAt == null && !image.IsAnnotated && image.LockedByUserId == null),
-            "in-progress" => images.Where(image => !image.IsAnnotated && image.LockedByUserId != null),
-            "removed" => images.Where(image => image.ExcludedAt != null),
-            "partial" => images.Where(image => !image.IsAnnotated && context.AnnotatedMedDatas.Any(answer => answer.MedDataId == image.Id)),
-            "done" => images.Where(image => image.IsAnnotated),
-            _ => images
-        };
-        images = query.StudentStatus switch
-        {
-            "open" => images.Where(image => image.ExcludedAt == null && !image.IsAnnotatedByStudent && image.LockedByStudentUserId == null),
-            "in-progress" => images.Where(image => !image.IsAnnotatedByStudent && image.LockedByStudentUserId != null),
-            "done" => images.Where(image => image.IsAnnotatedByStudent),
-            _ => images
-        };
-
+        var images = FilterImages(query);
         var total = await images.CountAsync(cancellationToken);
         var page = Math.Clamp(query.Page, 1, Math.Max(1, (int)Math.Ceiling(total / (double)PageSize)));
         var rows = await images.OrderBy(image => image.Id).Skip((page - 1) * PageSize).Take(PageSize).Select(image => new
@@ -175,6 +144,62 @@ public sealed class AdminQueryService
         return new Paged<ImageRow>(rows.Select(row => new ImageRow(row.Id, row.Pmcid, row.ImageUrl, row.Speciality, row.Modality,
             row.BodyRegion, row.Diagnosis, row.IsAnnotated, row.IsAnnotatedByStudent, people.Ref(row.LockedByUserId),
             people.Ref(row.LockedByStudentUserId), row.Keywords, row.SpecialistResponses, row.StudentGroups, row.ExcludedAt != null)).ToList(), page, PageSize, total);
+    }
+
+    /// <summary>How many images match the Images page's filters, and where the specialists stand with them.</summary>
+    public async Task<ImageSummary> GetImageSummaryAsync(ImageQuery query, CancellationToken cancellationToken = default)
+    {
+        var counts = await FilterImages(query).GroupBy(image => 1).Select(group => new
+        {
+            Total = group.Count(),
+            Done = group.Count(image => image.IsAnnotated),
+            InProgress = group.Count(image => !image.IsAnnotated && image.LockedByUserId != null),
+            Removed = group.Count(image => image.ExcludedAt != null)
+        }).SingleOrDefaultAsync(cancellationToken);
+        return counts == null ? new ImageSummary(0, 0, 0, 0) : new ImageSummary(counts.Total, counts.Done, counts.InProgress, counts.Removed);
+    }
+
+    // Within each list any chosen value matches; the lists, the search and the two status lists must all match.
+    private IQueryable<MedData> FilterImages(ImageQuery query)
+    {
+        var images = context.MedDatas.AsNoTracking();
+        var search = query.Search?.Trim();
+        if (!string.IsNullOrEmpty(search))
+        {
+            if (int.TryParse(search, out var id)) images = images.Where(image => image.Id == id);
+            else
+            {
+                var text = search.ToLower();
+                images = images.Where(image => (image.Pmcid != null && image.Pmcid.ToLower().Contains(text))
+                    || (image.Diagnosis != null && image.Diagnosis.ToLower().Contains(text))
+                    || (image.ImageDescription != null && image.ImageDescription.ToLower().Contains(text))
+                    || image.MedDataKeywords!.Any(keyword => keyword.Keyword != null && keyword.Keyword.ToLower().Contains(text)));
+            }
+        }
+        images = FilterCategories(images, AdminData.Clean(query.Speciality), AdminData.Clean(query.Modality), AdminData.Clean(query.BodyRegion));
+
+        var specialist = AdminData.Clean(query.SpecialistStatus);
+        if (specialist.Length > 0)
+        {
+            bool open = specialist.Contains("open"), inProgress = specialist.Contains("in-progress"), removed = specialist.Contains("removed"),
+                partial = specialist.Contains("partial"), done = specialist.Contains("done");
+            images = images.Where(image =>
+                (open && image.ExcludedAt == null && !image.IsAnnotated && image.LockedByUserId == null)
+                || (inProgress && !image.IsAnnotated && image.LockedByUserId != null)
+                || (removed && image.ExcludedAt != null)
+                || (partial && !image.IsAnnotated && context.AnnotatedMedDatas.Any(answer => answer.MedDataId == image.Id))
+                || (done && image.IsAnnotated));
+        }
+        var student = AdminData.Clean(query.StudentStatus);
+        if (student.Length > 0)
+        {
+            bool open = student.Contains("open"), inProgress = student.Contains("in-progress"), done = student.Contains("done");
+            images = images.Where(image =>
+                (open && image.ExcludedAt == null && !image.IsAnnotatedByStudent && image.LockedByStudentUserId == null)
+                || (inProgress && !image.IsAnnotatedByStudent && image.LockedByStudentUserId != null)
+                || (done && image.IsAnnotatedByStudent));
+        }
+        return images;
     }
 
     public async Task<ImageDetail?> GetImageAsync(int id, CancellationToken cancellationToken = default)
@@ -424,6 +449,124 @@ public sealed class AdminQueryService
         return new ParticipantTime(detail.Row, rows);
     }
 
+    /// <summary>
+    /// The Analysis page: every combination of modality, speciality and body region among the images specialists can
+    /// annotate, ranked so the ones furthest from the goal come first, and the balance of each single category.
+    /// </summary>
+    public async Task<AnalysisResult> GetAnalysisAsync(AnalysisQuery query, CancellationToken cancellationToken = default)
+    {
+        query.Goal = Math.Clamp(query.Goal, 1, 100_000);
+        query.MinImages = Math.Clamp(query.MinImages, 1, 100_000);
+        var modalities = AdminData.Clean(query.Modality);
+        var specialities = AdminData.Clean(query.Speciality);
+        var bodyRegions = AdminData.Clean(query.BodyRegion);
+        var people = await AdminData.LoadPeopleAsync(context, cancellationToken);
+        var specialists = people.All.Where(person => person.Role == "Professional" && person.HasAccess).ToList();
+        var combinations = (await ImageFactsAsync(cancellationToken)).Where(image => image.EligibleFor(false))
+            .Where(image => (modalities.Length == 0 || modalities.Contains(image.Modality))
+                && (specialities.Length == 0 || specialities.Contains(image.Speciality))
+                && (bodyRegions.Length == 0 || bodyRegions.Contains(image.BodyRegion)))
+            .GroupBy(image => (image.Modality, image.Speciality, image.BodyRegion))
+            .Where(group => group.Count() >= query.MinImages)
+            .Select(group =>
+            {
+                var done = group.Count(image => image.IsAnnotated);
+                var inProgress = group.Count(image => !image.IsAnnotated && image.SpecialistHolder != null);
+                // Approved specialists whose current selection includes this combination.
+                var who = specialists.Where(person => person.Filters.Matches(group.Key.Speciality, group.Key.BodyRegion, group.Key.Modality))
+                    .Select(person => new PersonRef(person.Id, person.DisplayName, person.Role)).OrderBy(person => person.Name).ToList();
+                return new CombinationGap(group.Key.Modality, group.Key.Speciality, group.Key.BodyRegion, group.Count(), done, inProgress,
+                    group.Count() - done - inProgress, Math.Min(query.Goal, group.Count()), who);
+            }).ToList();
+
+        var balance = new Dictionary<string, IReadOnlyList<CategoryBalance>>
+        {
+            ["Modality"] = Balance(combinations, item => item.Modality),
+            ["Speciality"] = Balance(combinations, item => item.Speciality),
+            ["Body region"] = Balance(combinations, item => item.BodyRegion)
+        };
+        var ranked = combinations.Where(item => query.All || item.Behind)
+            .OrderBy(item => item.Coverage).ThenByDescending(item => item.Shortfall).ThenByDescending(item => item.Open)
+            .ThenBy(item => item.Modality).ThenBy(item => item.Speciality).ThenBy(item => item.BodyRegion).ToList();
+        return new AnalysisResult(query, combinations.Sum(item => item.Images), combinations.Sum(item => item.Done), combinations.Count,
+            combinations.Count(item => item.Done == 0), combinations.Count(item => item.Behind),
+            combinations.Count(item => item.Behind && item.Specialists.Count == 0), combinations.Sum(item => item.Shortfall), ranked, balance);
+    }
+
+    // One category's values across their combinations, least covered first. A value is far behind when nothing is
+    // annotated there yet, or when it reached less than half the median coverage of its category.
+    private static IReadOnlyList<CategoryBalance> Balance(IEnumerable<CombinationGap> combinations, Func<CombinationGap, string> key)
+    {
+        var values = combinations.GroupBy(key).Select(group => new CategoryBalance(group.Key, group.Sum(item => item.Images),
+            group.Sum(item => item.Done), group.Sum(item => item.Open), group.Count(), group.Count(item => item.Behind),
+            group.Sum(item => item.Goal), group.Sum(item => item.Shortfall))).ToList();
+        if (values.Count == 0) return values;
+        var coverages = values.Select(item => item.Coverage).Order().ToList();
+        var median = coverages.Count % 2 == 1 ? coverages[coverages.Count / 2] : (coverages[coverages.Count / 2 - 1] + coverages[coverages.Count / 2]) / 2;
+        return values.Select(item => item with { FarBehind = item.Shortfall > 0 && (item.Done == 0 || item.Coverage < median / 2) })
+            .OrderBy(item => item.Coverage).ThenByDescending(item => item.Shortfall).ThenBy(item => item.Value).ToList();
+    }
+
+    /// <summary>
+    /// A participant's work by combination of modality, speciality and body region, within the categories the study team
+    /// chose on their page (their own selection when none are chosen).
+    /// </summary>
+    public async Task<ParticipantBreakdown> GetParticipantBreakdownAsync(ParticipantDetail detail, string[]? modality, string[]? speciality,
+        string[]? bodyRegion, CancellationToken cancellationToken = default)
+    {
+        var person = detail.Row.Person;
+        var modalities = AdminData.Clean(modality);
+        var specialities = AdminData.Clean(speciality);
+        var bodyRegions = AdminData.Clean(bodyRegion);
+        var theirs = modalities.Length == 0 && specialities.Length == 0 && bodyRegions.Length == 0;
+        if (theirs) (modalities, specialities, bodyRegions) = (person.Filters.Modalities, person.Filters.Specialities, person.Filters.BodyRegions);
+        var complete = detail.Work.Where(item => item.Complete).Select(item => item.ImageId).ToHashSet();
+        var started = detail.Work.Where(item => !item.Complete).Select(item => item.ImageId).ToHashSet();
+        var skipped = await SkippedAsync(person, cancellationToken);
+        var rows = (await ImageFactsAsync(cancellationToken)).Where(image => image.EligibleFor(person.IsStudent))
+            .Where(image => (modalities.Length == 0 || modalities.Contains(image.Modality))
+                && (specialities.Length == 0 || specialities.Contains(image.Speciality))
+                && (bodyRegions.Length == 0 || bodyRegions.Contains(image.BodyRegion)))
+            .GroupBy(image => (image.Modality, image.Speciality, image.BodyRegion))
+            .Select(group =>
+            {
+                var inSelection = person.Filters.Matches(group.Key.Speciality, group.Key.BodyRegion, group.Key.Modality);
+                var done = group.Count(image => complete.Contains(image.Id));
+                return new ParticipantCombination(group.Key.Modality, group.Key.Speciality, group.Key.BodyRegion, group.Count(), done,
+                    group.Count(image => !complete.Contains(image.Id) && started.Contains(image.Id) && !image.DoneFor(person.IsStudent)),
+                    group.Count(image => image.DoneFor(person.IsStudent) && !complete.Contains(image.Id)),
+                    // An image whose terms they all answered counts as theirs done, even before they move on from it.
+                    inSelection && person.HasAccess ? group.Count(image => image.OpenFor(person, skipped) && !complete.Contains(image.Id)) : 0,
+                    group.Count(image => !image.DoneFor(person.IsStudent) && image.HolderFor(person.IsStudent) == null),
+                    inSelection);
+            })
+            .OrderBy(item => item.Modality).ThenBy(item => item.Speciality).ThenBy(item => item.BodyRegion).ToList();
+        return new ParticipantBreakdown(theirs, modalities, specialities, bodyRegions, rows);
+    }
+
+    /// <summary>The order the study team set for a participant's images, with what each step still holds for them.</summary>
+    public async Task<IReadOnlyList<PriorityRow>> GetPrioritiesAsync(Person person, CancellationToken cancellationToken = default)
+    {
+        var steps = await context.ParticipantPriorities.AsNoTracking().Where(step => step.UserId == person.Id)
+            .OrderBy(step => step.Position).ThenBy(step => step.Id).ToListAsync(cancellationToken);
+        if (steps.Count == 0) return [];
+        var skipped = await SkippedAsync(person, cancellationToken);
+        var open = (await ImageFactsAsync(cancellationToken))
+            .Where(image => image.EligibleFor(person.IsStudent) && image.Matches(person) && image.OpenFor(person, skipped)).ToList();
+        return steps.Select((step, index) => new PriorityRow(step.Id, index + 1, step.Modality, step.Speciality, step.BodyRegion,
+            person.HasAccess ? open.Count(image => image.Fits(step)) : 0, Overlaps(step, person.Filters))).ToList();
+    }
+
+    // A step can only give images within the participant's own selection: each value it names must be one they chose.
+    private static bool Overlaps(ParticipantPriority step, ImageSelectionFilters filters) => filters.HasSelection
+        && (step.Modality == null || filters.Modalities.Length == 0 || filters.Modalities.Contains(step.Modality))
+        && (step.Speciality == null || filters.Specialities.Length == 0 || filters.Specialities.Contains(step.Speciality))
+        && (step.BodyRegion == null || filters.BodyRegions.Length == 0 || filters.BodyRegions.Contains(step.BodyRegion));
+
+    private async Task<HashSet<int>> SkippedAsync(Person person, CancellationToken cancellationToken) => person.IsStudent ? []
+        : (await context.ImageSkips.AsNoTracking().Where(skip => skip.UserId == person.Id).Select(skip => skip.MedDataId)
+            .ToListAsync(cancellationToken)).ToHashSet();
+
     public async Task<Paged<ResponseRow>> GetResponsesAsync(ResponseQuery query, CancellationToken cancellationToken = default)
     {
         var people = await AdminData.LoadPeopleAsync(context, cancellationToken);
@@ -604,11 +747,11 @@ public sealed class AdminQueryService
         query.From is { } from ? DateTime.SpecifyKind(from.Date, DateTimeKind.Utc) : null,
         query.To is { } to ? DateTime.SpecifyKind(to.Date.AddDays(1), DateTimeKind.Utc) : null);
 
-    private static IQueryable<MedData> FilterCategories(IQueryable<MedData> images, string? speciality, string? modality, string? bodyRegion)
+    private static IQueryable<MedData> FilterCategories(IQueryable<MedData> images, string[] specialities, string[] modalities, string[] bodyRegions)
     {
-        if (!string.IsNullOrWhiteSpace(speciality)) images = images.Where(image => image.Speciality != null && image.Speciality.Trim().ToLower() == speciality);
-        if (!string.IsNullOrWhiteSpace(modality)) images = images.Where(image => image.Modality != null && image.Modality.Trim().ToLower() == modality);
-        if (!string.IsNullOrWhiteSpace(bodyRegion)) images = images.Where(image => image.BodyRegion != null && image.BodyRegion.Trim().ToLower() == bodyRegion);
+        if (specialities.Length > 0) images = images.Where(image => image.Speciality != null && specialities.Contains(image.Speciality.Trim().ToLower()));
+        if (modalities.Length > 0) images = images.Where(image => image.Modality != null && modalities.Contains(image.Modality.Trim().ToLower()));
+        if (bodyRegions.Length > 0) images = images.Where(image => image.BodyRegion != null && bodyRegions.Contains(image.BodyRegion.Trim().ToLower()));
         return images;
     }
 
@@ -691,5 +834,16 @@ public sealed class AdminQueryService
         public bool EligibleFor(bool student) => HasUrl && (student || HasKeyword);
 
         public bool Matches(Person person) => person.Filters.Matches(Speciality, BodyRegion, Modality);
+
+        public bool DoneFor(bool student) => student ? IsAnnotatedByStudent : IsAnnotated;
+
+        public string? HolderFor(bool student) => student ? StudentHolder : SpecialistHolder;
+
+        // Could still be given to this person: not done for their role, free or already theirs, and not skipped by them.
+        public bool OpenFor(Person person, HashSet<int> skipped) => !DoneFor(person.IsStudent)
+            && (HolderFor(person.IsStudent) == null || HolderFor(person.IsStudent) == person.Id) && !skipped.Contains(Id);
+
+        public bool Fits(ParticipantPriority step) => (step.Modality == null || step.Modality == Modality)
+            && (step.Speciality == null || step.Speciality == Speciality) && (step.BodyRegion == null || step.BodyRegion == BodyRegion);
     }
 }

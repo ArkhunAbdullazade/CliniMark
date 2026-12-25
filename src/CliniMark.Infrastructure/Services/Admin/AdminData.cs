@@ -33,6 +33,9 @@ internal static class AdminData
             if (role == IdentityService.AdminRole) continue;
             var prefix = role switch { "Professional" => "SPEC", "Medical_Student" => "STU", _ => "ACCT" };
             counters[prefix] = counters.GetValueOrDefault(prefix) + 1;
+            // Someone the study team removed still holds their place in the numbering, so nobody else's code changes,
+            // but they are left out everywhere else: their remaining rows show as a removed account.
+            if (user.AccessStatus == ParticipantAccess.Removed) continue;
             people.Add(new Person(user.Id, user.Email, user.FullName, role, user.Position, user.University, user.ClinicalExperience,
                 user.OrcidId, user.Speciality, user.BodyRegion, user.ImageModality, user.CreatedAt,
                 $"{prefix}-{counters[prefix].ToString("000", CultureInfo.InvariantCulture)}")
@@ -70,6 +73,10 @@ internal static class AdminData
     }
 
     public static string Normalize(string? value) => value?.Trim().ToLowerInvariant() ?? "";
+
+    /// <summary>A multi-choice filter as lower-case values, without blanks or repeats.</summary>
+    public static string[] Clean(IEnumerable<string?>? values) =>
+        (values ?? []).Select(Normalize).Where(value => value.Length > 0).Distinct().ToArray();
 }
 
 public static class ResponseTimings

@@ -525,3 +525,20 @@ Decisions for the fourth version: the button is the size of the other tools, ico
 > all good, but button is too long, make it shorted (replace text to "Same as...", and "Apply to...", and make the drop down list appear upon hovering and clickin on the entire green area (button icon + text), not only the icon itself. Implement these and go live directly, no testing needed.
 
 Decisions for the released version: the names "Same as…" and "Apply to…" (screen readers also hear what each does); the whole green area, icon and name, opens the list on hover or click; released straight to live as asked, without a test-site round (the automated tests still ran).
+
+**2026-12-25** (participants' names replaced with [participant A] to [participant D], as this repository is public)
+
+> We need to add a few more features to our CliniMark: 
+>
+> 1. on Images section in admin page, currently there is no multselect option available for filters, and the total number of images is shown at the very bottom. I wanna be able to select several options from each filter and also I need the total number of images satisfying selected combinations of filters to be displayed at the very top of that page. 
+>
+> 2. create a new section in admin page, called "Analysis", and in there, I wanna see a. combinations of 3 filters (Modality, Speciality and Body Region) with the most lacking / unannotated number of images, in other words, priority combinations which are behind the others which I need to find clinicians for more annotations. Our goal is to have a balanced (and of course, ideally maximal number of anntotations), but primarily balanced set of annotations where we have acceptable number of annotated images per each of the filter categories, with nothing missing or significanly less than others. 
+>
+> 3. delete [participant A] and [participant B] from the participants list (and assign/add their already completed images to [participant C]). Also, delete [participant D] from the participants list, she hasn't done any annotations. 
+>
+> 4. when I go to a specific participants page to see what they annotated, I wanna be able to see the count of how many images per filter categories combinations selected by me are annotated already and are remaning to be annotated. 
+>
+> 5. on the same page for each participant, I see that I can Change their images, but I also want to be able to assign combinations of filters in the order of priority, so that images for clinicians open following that exact order. For example, if I want a particular clinician to do first Brain MRIs in Neurology, and then do Chest CTs in Cardiology, I wanna be able to setup those priorities, making sure that clinicians are annotating exactly what I want them to, but of course, based on the filters they have selected.
+
+Decisions: every Images filter takes several values, applied when its list closes, with the matching count and its specialist split at the top; Analysis ranks combinations of modality, speciality and body region by how far they are from a goal the team sets (10 by default, capped at a combination's images), shows the balance of each single category and which approved specialists cover each combination ("Nobody" = clinicians to find); the participant page counts their completed and still-waiting images per combination for the categories picked (their own selection by default); the image order is a list of steps within the participant's selection, after which their selection continues as usual, and an image already open stays theirs; removal closes and hides the account without erasing it (so others' export codes don't change) and can first move all saved work to another participant of the same role, refusing if both worked on the same image. The three removals in point 3 are done on the live panel with this action once it is live. Test site first.
+
