@@ -1,0 +1,191 @@
+@model ImageDetail
+@* The specialist side of the image page: answers, image comments, own findings and the label check. *@
+<section class="admin-card mb-3">
+    <div class="admin-card-header">
+        <div>
+            <h2 class="admin-card-title">Specialist answers</h2>
+            <p class="admin-card-note">One row per term answer. Hover a row to highlight its shapes.</p>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            @foreach (var set in Model.SpecialistSets)
+            {
+                <span class="state @(set.Complete ? "state-done" : "state-idle")" title="@(set.Complete ? "Answered every term" : "Incomplete set")">
+                    <i class="bi @(set.Complete ? "bi-check-circle-fill" : "bi-hourglass-split")"></i>@set.Name · @set.Answered/@set.Total
+                </span>
+            }
+        </div>
+    </div>
+    @if (Model.Answers.Count == 0)
+    {
+        <div class="empty-state"><i class="bi bi-card-checklist"></i>No specialist answers yet.</div>
+    }
+    else
+    {
+        <div class="admin-table-wrap">
+            <table class="table admin-table align-middle" id="answer-table">
+                <thead>
+                    <tr><th>Term</th><th>Response</th><th>Specialist</th><th class="d-none d-md-table-cell">Comment</th><th class="num d-none d-lg-table-cell">First draw</th><th class="num d-none d-lg-table-cell">Drawing</th><th class="d-none d-sm-table-cell">Saved</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var answer in Model.Answers)
+                    {
+                        <tr data-shape="a@(answer.Id)">
+                            <td class="fw-semibold">@answer.Keyword</td>
+                            <td>
+                                <span class="answer @AdminUi.ButtonClass(answer.Button)"><i class="bi @AdminUi.ButtonIcon(answer.Button)" aria-hidden="true"></i>@AdminUi.ButtonLabel(answer.Button)</span>
+                                @if (!string.IsNullOrWhiteSpace(answer.OutlineCopiedFrom))
+                                {
+                                    <div class="outline-copied small muted"><i class="bi bi-copy" aria-hidden="true"></i> Outline from “@answer.OutlineCopiedFrom”</div>
+                                }
+                                @if (answer.Earlier.Count > 0)
+                                {
+                                    <details class="answer-history">
+                                        <summary>Changed @(answer.Earlier.Count == 1 ? "once" : $"{answer.Earlier.Count} times") by the specialist</summary>
+                                        <ol>
+                                            @foreach (var before in answer.Earlier)
+                                            {
+                                                <li>
+                                                    <span class="muted">Until <time datetime="@AdminUi.Iso(before.ReplacedAt)" data-local="datetime"></time>:</span>
+                                                    @(before.HadShapes ? "Saved with shapes" : AdminUi.ButtonLabel(before.Button))
+                                                    @if (!string.IsNullOrWhiteSpace(before.Comment)) { <span class="muted">· comment: “@before.Comment”</span> }
+                                                </li>
+                                            }
+                                        </ol>
+                                    </details>
+                                }
+                            </td>
+                            <td>
+                                @if (answer.AnnotatorId != null)
+                                {
+                                    <a asp-controller="Participants" asp-action="Details" asp-route-id="@answer.AnnotatorId">@answer.AnnotatorName</a>
+                                }
+                                else { @answer.AnnotatorName }
+                                @if (!answer.SetComplete) { <span class="state state-idle ms-1">incomplete set</span> }
+                            </td>
+                            <td class="small d-none d-md-table-cell">@answer.Comment@if (!string.IsNullOrWhiteSpace(answer.TechnicalProblem)) { <div class="technical-problem"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> Technical problem: @answer.TechnicalProblem</div> }</td>
+                            <td class="num d-none d-lg-table-cell">@AdminUi.Seconds(answer.FirstDrawMs)</td>
+                            <td class="num d-none d-lg-table-cell">@AdminUi.Seconds(answer.DrawingMs)</td>
+                            <td class="text-nowrap d-none d-sm-table-cell"><time datetime="@AdminUi.Iso(answer.CreatedAt)" data-local="datetime"></time></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@if (Model.ImageComments.Count > 0)
+{
+    <section class="admin-card mb-3" aria-labelledby="image-comments-title">
+        <div class="admin-card-header">
+            <div>
+                <h2 class="admin-card-title" id="image-comments-title">Comments</h2>
+                <p class="admin-card-note">The specialist's comment on this image, from the Comments panel. Comments saved with a term before 2026-11-26 are in the answers table.</p>
+            </div>
+        </div>
+        <div class="admin-table-wrap">
+            <table class="table admin-table align-middle">
+                <thead><tr><th>Specialist</th><th>Comment</th><th class="d-none d-sm-table-cell">Saved</th></tr></thead>
+                <tbody>
+                    @foreach (var comment in Model.ImageComments)
+                    {
+                        <tr>
+                            <td class="text-nowrap">
+                                @if (comment.AnnotatorId != null)
+                                {
+                                    <a asp-controller="Participants" asp-action="Details" asp-route-id="@comment.AnnotatorId">@comment.AnnotatorName</a>
+                                }
+                                else { @comment.AnnotatorName }
+                            </td>
+                            <td class="small image-comment-text">@comment.Text</td>
+                            <td class="text-nowrap d-none d-sm-table-cell"><time datetime="@AdminUi.Iso(comment.UpdatedAt)" data-local="datetime"></time></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}
+
+<section class="admin-card mb-3">
+    <div class="admin-card-header">
+        <div>
+            <h2 class="admin-card-title">Custom annotations</h2>
+            <p class="admin-card-note">Findings specialists outlined and named themselves, beyond the image's terms. Hover a row to highlight its shape.</p>
+        </div>
+    </div>
+    @if (Model.Customs.Count == 0)
+    {
+        <div class="empty-state"><i class="bi bi-plus-circle-dotted"></i>No custom annotations yet.</div>
+    }
+    else
+    {
+        <div class="admin-table-wrap">
+            <table class="table admin-table align-middle">
+                <thead><tr><th>Finding</th><th>Specialist</th><th>Saved</th></tr></thead>
+                <tbody>
+                    @foreach (var custom in Model.Customs)
+                    {
+                        <tr data-shape="c@(custom.Id)">
+                            <td class="fw-semibold">@custom.Term</td>
+                            <td>
+                                @if (custom.AnnotatorId != null)
+                                {
+                                    <a asp-controller="Participants" asp-action="Details" asp-route-id="@custom.AnnotatorId">@custom.AnnotatorName</a>
+                                }
+                                else { @custom.AnnotatorName }
+                            </td>
+                            <td class="text-nowrap"><time datetime="@AdminUi.Iso(custom.CreatedAt)" data-local="datetime"></time></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<section class="admin-card mb-3">
+    <div class="admin-card-header">
+        <div>
+            <h2 class="admin-card-title">Label check</h2>
+            <p class="admin-card-note">What specialists said about this image's modality, speciality and body region. The image's own labels never change.</p>
+        </div>
+    </div>
+    @if (Model.MetadataChecks.Count == 0)
+    {
+        <div class="empty-state"><i class="bi bi-check2-square"></i>No label check yet.</div>
+    }
+    else
+    {
+        <div class="admin-table-wrap">
+            <table class="table admin-table align-middle">
+                <thead><tr><th>Label</th><th>Shown</th><th>Verdict</th><th>Correct value</th><th>Specialist</th><th>Saved</th></tr></thead>
+                <tbody>
+                    @foreach (var check in Model.MetadataChecks)
+                    {
+                        <tr>
+                            <td class="fw-semibold">@AdminUi.MetadataFieldLabel(check.Field)</td>
+                            <td>@check.ShownValue</td>
+                            <td>@AdminUi.MetadataVerdictLabel(check.Verdict)</td>
+                            <td>
+                                @check.CorrectedValue
+                                @if (check.IsNewValue)
+                                {
+                                    <span class="badge text-bg-warning">Added</span>
+                                }
+                            </td>
+                            <td>
+                                @if (check.AnnotatorId != null)
+                                {
+                                    <a asp-controller="Participants" asp-action="Details" asp-route-id="@check.AnnotatorId">@check.AnnotatorName</a>
+                                }
+                                else { @check.AnnotatorName }
+                            </td>
+                            <td class="text-nowrap"><time datetime="@AdminUi.Iso(check.SavedAt)" data-local="datetime"></time></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

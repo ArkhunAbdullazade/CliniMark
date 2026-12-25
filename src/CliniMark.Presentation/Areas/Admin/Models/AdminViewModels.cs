@@ -13,6 +13,11 @@ public sealed record ImagesViewModel(Paged<ImageRow> Images, ImageQuery Query, C
 
 public sealed record AnalysisViewModel(AnalysisResult Result, CategoryOptions Categories);
 
+public sealed record TermsViewModel(Paged<TermRow> Rows, TermSummary Summary, TermQuery Query, CategoryOptions Categories);
+
+public sealed record StudentsViewModel(OverviewStats Stats, IReadOnlyList<ParticipantRow> Students, IReadOnlyList<LockRow> Locks,
+    Paged<ResponseRow> Groups, TimeSpan StaleAfter);
+
 /// <summary>The participant page: their work, and the study team's tools for their images.</summary>
 public sealed record ParticipantPageModel(ParticipantDetail Detail, ParticipantBreakdown Breakdown, IReadOnlyList<PriorityRow> Priorities,
     CategoryOptions Categories, IReadOnlyList<Person> MoveTargets);

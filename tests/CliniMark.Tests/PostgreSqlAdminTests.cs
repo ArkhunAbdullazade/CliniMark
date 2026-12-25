@@ -66,7 +66,7 @@ public sealed class PostgreSqlAdminTests
             var overview = await queries.GetOverviewAsync();
             Assert.Equal(3, overview.TotalImages);
             Assert.Equal(1, overview.PartialLocks);
-            Assert.Equal(2, overview.ActiveNow);
+            Assert.Equal((1, 1), (overview.ActiveNow, overview.ActiveStudents));
             Assert.Equal(2, (await queries.GetLocksAsync()).Count);
             Assert.Equal(3, (await queries.GetImagesAsync(new ImageQuery { Speciality = ["cardiology"] })).Total);
             Assert.Single((await queries.GetImagesAsync(new ImageQuery { SpecialistStatus = ["partial"] })).Items);
@@ -199,6 +199,9 @@ public sealed class PostgreSqlAdminTests
             Assert.Equal((3, 5), (analysis.Combinations, analysis.ImagesNeeded));
             // Nothing is complete yet: the two combinations needing two images come first, the one with more open images ahead.
             Assert.Equal(["cardiology", "neurology", "orthopedics"], analysis.Gaps.Select(gap => gap.Speciality));
+            var (terms, termSummary) = await queries.GetTermsAsync(new TermQuery { Modality = ["ct", "mri"] });
+            Assert.Equal(new TermSummary(1, 1, 0, 4, 1), termSummary);
+            Assert.Equal((4, 1, 1), (terms.Items.Single().Images, terms.Items.Single().AnsweredImages, terms.Items.Single().Outlined));
             var detail = (await queries.GetParticipantAsync(first.Id))!;
             var breakdown = await queries.GetParticipantBreakdownAsync(detail, null, null, null);
             // Every term of image 3 is answered, so it counts as completed by them and no longer as waiting.

@@ -14,13 +14,9 @@ public class ParticipantsController(AdminQueryService queries, AssignmentAdminSe
 {
     public async Task<IActionResult> Index(string? role, string? search, string? access, CancellationToken cancellationToken)
     {
-        var rows = await queries.GetParticipantsAsync(cancellationToken);
-        var filtered = rows.Where(row => role switch
-            {
-                "specialist" => !row.Person.IsStudent,
-                "student" => row.Person.IsStudent,
-                _ => true
-            })
+        // Specialists only; students are listed on the Students page.
+        var rows = (await queries.GetParticipantsAsync(cancellationToken)).Where(row => !row.Person.IsStudent).ToList();
+        var filtered = rows
             .Where(row => access switch
             {
                 "waiting" => row.Person.IsPending,

@@ -4,6 +4,13 @@ What changed in CliniMark and why, newest first. Git holds every line of every c
 
 Database changes are in `src/CliniMark.Presentation/Migrations`, and each release that changes the database has a script in `deployment/`.
 
+## 2026-12-25: Medical terms page, and students on a page of their own
+
+- **Medical terms (new menu entry).** Every distinct medical term of the images in the study, counted once however many images list it (case and surrounding spaces ignored). The top of the page gives the number of unique terms matching the filters, how many are annotated (a specialist answered the term on at least one of its images), how many are not annotated yet, how many are annotated on all their images, and how many term–image pairs are answered. Speciality, modality and body region take several values each, as on the Images page; the list can also be narrowed to terms not annotated yet, annotated on some or on all of their images, searched, and ordered by most images, most still to annotate, or A to Z. Each row shows the term's images, how many are answered (outlined, Not visible, Uncertain, each image counted once) and how many are left, and links to the images listing it.
+- **Students (new menu entry).** Everything about the medical students' cases is now on one page: their progress and progress by category, the students themselves (each linking to their own page), their activity and sign-ups, their locks (with Release), every group they saved (with a CSV download), and each image's student side (the image with the students' groups drawn on it and the student lock).
+- **Every other page shows specialists only.** The Overview (progress, figures, warnings and charts), Images (no student column, filter or groups count), the image page (no student groups, student lock or student shapes), Locks, Participants (students are listed on the Students page), Responses (specialist answers only), Full data and Export no longer show anything about students. The results archive itself still holds every table, students' included, so nothing is lost from the exports.
+- No database change.
+
 ## 2026-12-25: study balance, image order per participant, removing participants
 
 At the study lead's request, five additions to the admin panel, so the team can steer annotation towards a balanced set:

@@ -1,0 +1,285 @@
+@model StudentsViewModel
+@using System.Globalization
+@*
+    Everything about medical students: the other admin pages show specialists only. Charts reuse dashboard.js with the
+    student role.
+*@
+@{
+    var s = Model.Stats;
+    var progress = s.Student;
+    ViewData["Title"] = "Students";
+    ViewData["Subtitle"] = "Everything about the medical students' cases: their progress, the students, their locks and the groups they saved.";
+    var chartData = new
+    {
+        role = "student",
+        activity = s.Activity.Select(bucket => new { hour = AdminUi.Iso(bucket.HourUtc), specialist = bucket.Specialist, student = bucket.Student }),
+        signups = s.Signups.Select(bucket => new { hour = AdminUi.Iso(bucket.HourUtc), specialist = bucket.Specialist, student = bucket.Student }),
+        categories = s.Categories.ToDictionary(pair => pair.Key, pair => pair.Value.Select(item => new
+        {
+            value = item.Value,
+            specialist = new { done = item.Specialist.Done, active = item.Specialist.InProgress, open = item.Specialist.Open },
+            student = new { done = item.Student.Done, active = item.Student.InProgress, open = item.Student.Open }
+        }))
+    };
+    var returnUrl = AdminUi.CurrentUrl(Context.Request);
+    var nothingLeft = s.StudentsNothingLeft ?? [];
+}
+@section Actions {
+    <div class="dropdown">
+        <button class="btn btn-sm btn-primary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" @(Model.Groups.Total == 0 ? "disabled" : "")>
+            <i class="bi bi-download"></i> Download all @Model.Groups.Total groups
+        </button>
+        <ul class="dropdown-menu dropdown-menu-end">
+            <li><a class="dropdown-item" asp-action="Download" asp-route-identity="Pseudonymous">CSV with student codes</a></li>
+            <li><a class="dropdown-item" asp-action="Download" asp-route-identity="Full">CSV with names and emails</a></li>
+            <li><a class="dropdown-item" asp-action="Download" asp-route-identity="None">CSV without student columns</a></li>
+        </ul>
+    </div>
+}
+
+<section class="admin-card ledger" aria-label="Student progress">
+    <div class="ledger-progress">
+        <div>
+            <div class="ledger-name"><span class="series-dot student"></span>Student progress</div>
+            <div class="ledger-count">@progress.Done <small>of @progress.Eligible images</small></div>
+            <div class="ledger-sub">@AdminUi.Percent(progress.Done, progress.Eligible) done · @progress.InProgress in progress · @progress.Open open</div>
+            <div class="progress-split" role="img" aria-label="@progress.Done done, @progress.InProgress in progress, @progress.Open open">
+                <span class="done" style="width:@AdminUi.Share(progress.Done, progress.Eligible).ToString(CultureInfo.InvariantCulture)%"></span>
+                <span class="active" style="width:@AdminUi.Share(progress.InProgress, progress.Eligible).ToString(CultureInfo.InvariantCulture)%"></span>
+                <span class="open" style="flex:1"></span>
+            </div>
+        </div>
+    </div>
+    <dl class="ledger-facts">
+        <div class="ledger-fact">
+            <dt>Groups saved</dt>
+            <dd class="ledger-value">@s.StudentGroups.ToString("N0") <small>groups</small></dd>
+            <dd class="stat-sub">Labelled shapes saved together by one student</dd>
+        </div>
+        <div class="ledger-fact">
+            <dt>Students</dt>
+            <dd class="ledger-value">@s.Students <small>signed up</small></dd>
+            <dd class="stat-sub">@s.ActiveStudents active in the last 15 min</dd>
+        </div>
+        <div class="ledger-fact @(Model.Locks.Any(row => row.State == LockState.Stale) ? "is-alert" : "")">
+            <dt><a href="#student-locks">Student locks</a></dt>
+            <dd class="ledger-value">@Model.Locks.Count <small>held</small></dd>
+            <dd class="stat-sub">@Model.Locks.Count(row => row.State == LockState.Stale) stale · stale after @AdminUi.Hours(Model.StaleAfter)</dd>
+        </div>
+        <div class="ledger-fact @(s.UnreachableStudentImages > 0 && s.Students > 0 ? "is-alert" : "")">
+            <dt>Not reached</dt>
+            <dd class="ledger-value">@s.UnreachableStudentImages <small>open images</small></dd>
+            <dd class="stat-sub">Match no approved student's selection@(nothingLeft.Count > 0 ? $" · {nothingLeft.Count} student(s) have nothing left" : "")</dd>
+        </div>
+    </dl>
+</section>
+
+<section class="admin-card mb-3">
+    <div class="admin-card-header">
+        <div>
+            <h2 class="admin-card-title">Students</h2>
+            <p class="admin-card-note">Every student who signed up. Open one for their work, image access and image order.</p>
+        </div>
+    </div>
+    @if (Model.Students.Count == 0)
+    {
+        <div class="empty-state"><i class="bi bi-mortarboard"></i>No students have signed up yet.</div>
+    }
+    else
+    {
+        <div class="admin-table-wrap">
+            <table class="table table-hover admin-table align-middle">
+                <thead>
+                    <tr>
+                        <th>Student</th>
+                        <th class="d-none d-xl-table-cell">Selections</th>
+                        <th class="num">Images done</th>
+                        <th class="num d-none d-md-table-cell">Groups</th>
+                        <th class="num">Time spent</th>
+                        <th class="num d-none d-sm-table-cell">Left for them</th>
+                        <th class="d-none d-md-table-cell">Current lock</th>
+                        <th>Last active</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in Model.Students)
+                    {
+                        var person = row.Person;
+                        <tr>
+                            <td>
+                                <a class="fw-semibold" asp-controller="Participants" asp-action="Details" asp-route-id="@person.Id">@person.DisplayName</a>
+                                <div class="muted small">@person.Email</div>
+                                @if (person.IsPending)
+                                {
+                                    <a class="state state-idle" asp-controller="Participants" asp-action="Details" asp-route-id="@person.Id" asp-fragment="access"><i class="bi bi-hourglass-split"></i>Waiting for approval</a>
+                                }
+                                else if (person.AccessStatus == CliniMark.Core.Models.ParticipantAccess.Rejected)
+                                {
+                                    <span class="state state-stale"><i class="bi bi-x-circle"></i>Not accepted</span>
+                                }
+                            </td>
+                            <td class="small selections d-none d-xl-table-cell">
+                                <div class="truncate" title="@AdminUi.List(person.Speciality)">@AdminUi.List(person.Speciality)</div>
+                                <div class="muted truncate">@AdminUi.List(person.ImageModality) · @AdminUi.List(person.BodyRegion)</div>
+                            </td>
+                            <td class="num">@row.ImagesCompleted</td>
+                            <td class="num d-none d-md-table-cell">@row.Responses</td>
+                            <td class="num text-nowrap">
+                                @if (row.Time.HasTime) { <a asp-controller="Participants" asp-action="Time" asp-route-id="@person.Id">@AdminUi.Duration(row.Time)</a> }
+                                else { <span class="muted">—</span> }
+                            </td>
+                            <td class="num d-none d-sm-table-cell">@row.OpenImagesLeft</td>
+                            <td class="d-none d-md-table-cell">
+                                @foreach (var imageId in row.LockedImages)
+                                {
+                                    <a class="me-1" asp-action="Image" asp-route-id="@imageId">#@imageId</a>
+                                }
+                                @if (row.LockedImages.Count == 0) { <span class="muted">—</span> }
+                            </td>
+                            <td class="text-nowrap"><time datetime="@AdminUi.Iso(row.LastActiveAt)" data-local="relative"></time></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<div class="admin-grid admin-grid-2 mb-3">
+    <section class="admin-card">
+        <div class="admin-card-header">
+            <div>
+                <h2 class="admin-card-title">Student activity</h2>
+                <p class="admin-card-note">Saved student groups, in your local time</p>
+            </div>
+            <div class="btn-group btn-group-sm" role="group" aria-label="Activity range">
+                <input type="radio" class="btn-check" name="activity-range" id="range-days" value="days" checked>
+                <label class="btn btn-outline-secondary" for="range-days">Per day</label>
+                <input type="radio" class="btn-check" name="activity-range" id="range-hours" value="hours">
+                <label class="btn btn-outline-secondary" for="range-hours">Last 48 h</label>
+            </div>
+        </div>
+        <div class="admin-card-body"><div class="chart-box"><canvas id="activity-chart" aria-label="Student activity chart"></canvas></div></div>
+    </section>
+    <section class="admin-card">
+        <div class="admin-card-header">
+            <div>
+                <h2 class="admin-card-title">Student sign-ups</h2>
+                <p class="admin-card-note">Student accounts created over time</p>
+            </div>
+        </div>
+        <div class="admin-card-body"><div class="chart-box"><canvas id="signup-chart" aria-label="Student sign-ups chart"></canvas></div></div>
+    </section>
+</div>
+
+<section class="admin-card mb-3">
+    <div class="admin-card-header">
+        <div>
+            <h2 class="admin-card-title">Student progress by category</h2>
+            <p class="admin-card-note">Images per value, split into done, in progress and open for students</p>
+        </div>
+        <select class="form-select form-select-sm w-auto" id="category-dimension" aria-label="Category">
+            @foreach (var key in s.Categories.Keys)
+            {
+                <option value="@key">@key</option>
+            }
+        </select>
+    </div>
+    <div class="admin-card-body">
+        <div class="legend mb-2"><span><i class="done"></i>Done</span><span><i class="active"></i>In progress</span><span><i class="open"></i>Open</span></div>
+        <div class="chart-box tall" id="category-box"><canvas id="category-chart" aria-label="Student progress by category chart"></canvas></div>
+    </div>
+</section>
+
+<section class="admin-card mb-3" id="student-locks">
+    <div class="admin-card-header">
+        <div>
+            <h2 class="admin-card-title">Student locks</h2>
+            <p class="admin-card-note">Images reserved for one student. Empty locks are released automatically after @AdminUi.Hours(Model.StaleAfter) without the holder opening them.</p>
+        </div>
+    </div>
+    @if (Model.Locks.Count == 0)
+    {
+        <div class="empty-state"><i class="bi bi-unlock"></i>No student holds a lock right now.</div>
+    }
+    else
+    {
+        <div class="admin-table-wrap">
+            <table class="table table-hover admin-table align-middle">
+                <thead><tr><th>Image</th><th>Student</th><th>Opened</th><th>State</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var row in Model.Locks)
+                    {
+                        <tr>
+                            <td><a class="fw-semibold" asp-action="Image" asp-route-id="@row.ImageId">#@row.ImageId</a><div class="muted small">@AdminUi.Label(row.Speciality) · @AdminUi.Label(row.Modality)</div></td>
+                            <td><a asp-controller="Participants" asp-action="Details" asp-route-id="@row.HolderId">@row.HolderName</a></td>
+                            <td class="text-nowrap"><time datetime="@AdminUi.Iso(row.LockedAt)" data-local="relative"></time></td>
+                            <td>
+                                @switch (row.State)
+                                {
+                                    case LockState.Active: <span class="state state-active"><i class="bi bi-circle-fill"></i>Active</span> break;
+                                    case LockState.Idle: <span class="state state-idle"><i class="bi bi-pause-circle"></i>Idle</span> break;
+                                    default: <span class="state state-stale"><i class="bi bi-exclamation-triangle"></i>Stale</span> break;
+                                }
+                            </td>
+                            <td class="text-end">
+                                <form method="post" asp-controller="Images" asp-action="Release" asp-route-id="@row.ImageId" class="d-inline"
+                                      data-confirm="@($"Release image #{row.ImageId} from {row.HolderName}? Their saved groups stay in the data; the image goes back into the pool.")">
+                                    <input type="hidden" name="student" value="true" />
+                                    <input type="hidden" name="holderId" value="@row.HolderId" />
+                                    <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                    <button class="btn btn-sm btn-outline-danger" type="submit"><i class="bi bi-unlock"></i> Release</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<section class="admin-card" id="student-groups">
+    <div class="admin-card-header">
+        <div>
+            <h2 class="admin-card-title">Saved groups</h2>
+            <p class="admin-card-note">Every group students saved, newest first. Open an image to see its groups drawn on it.</p>
+        </div>
+    </div>
+    @if (Model.Groups.Total == 0)
+    {
+        <div class="empty-state"><i class="bi bi-mortarboard"></i>No student groups saved yet.</div>
+    }
+    else
+    {
+        <div class="admin-table-wrap">
+            <table class="table table-hover admin-table align-middle">
+                <thead><tr><th>Image</th><th>Label</th><th class="d-none d-sm-table-cell">Student</th><th class="d-none d-md-table-cell">Category</th><th>Saved</th></tr></thead>
+                <tbody>
+                    @foreach (var group in Model.Groups.Items)
+                    {
+                        <tr>
+                            <td><a class="fw-semibold" asp-action="Image" asp-route-id="@group.MedDataId">#@group.MedDataId</a></td>
+                            <td>@group.Term@(group.HasGeometry ? "" : " (no shape)")</td>
+                            <td class="d-none d-sm-table-cell">
+                                @if (group.AnnotatorId != null) { <a asp-controller="Participants" asp-action="Details" asp-route-id="@group.AnnotatorId">@group.AnnotatorName</a> }
+                                else { @group.AnnotatorName }
+                            </td>
+                            <td class="d-none d-md-table-cell small">@AdminUi.Label(group.Speciality) · @AdminUi.Label(group.Modality)</td>
+                            <td class="text-nowrap"><time datetime="@AdminUi.Iso(group.CreatedAt)" data-local="datetime"></time></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    <partial name="_Pager" model='(Model.Groups.Page, Model.Groups.Pages, Model.Groups.Total, Model.Groups.PageSize, "groups")' />
+</section>
+
+<script type="application/json" id="overview-data">@Html.Raw(System.Text.Json.JsonSerializer.Serialize(chartData))</script>
+
+@section Scripts {
+    <script src="~/lib/chart.js/dist/chart.umd.min.js"></script>
+    <script src="~/js/admin/adminCharts.js" asp-append-version="true"></script>
+    <script src="~/js/admin/dashboard.js" asp-append-version="true"></script>
+}

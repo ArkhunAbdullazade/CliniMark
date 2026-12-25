@@ -345,3 +345,8 @@ tr.focus td { background: var(--cardinal-tint); }
   .order-actions { width: 100%; justify-content: flex-end; }
   .balance-column { border-right: 0; border-bottom: 1px solid var(--line-soft); }
 }
+
+/* Medical terms */
+.terms-table .term-name { max-width: 28rem; overflow-wrap: anywhere; }
+.terms-table .coverage-cell { min-width: 7rem; }
+.terms-table .coverage-cell .balance-bar { margin: 0 0 .15rem; }

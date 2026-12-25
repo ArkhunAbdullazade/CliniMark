@@ -542,3 +542,15 @@ Decisions for the released version: the names "Same as…" and "Apply to…" (sc
 
 Decisions: every Images filter takes several values, applied when its list closes, with the matching count and its specialist split at the top; Analysis ranks combinations of modality, speciality and body region by how far they are from a goal the team sets (10 by default, capped at a combination's images), shows the balance of each single category and which approved specialists cover each combination ("Nobody" = clinicians to find); the participant page counts their completed and still-waiting images per combination for the categories picked (their own selection by default); the image order is a list of steps within the participant's selection, after which their selection continues as usual, and an image already open stays theirs; removal closes and hides the account without erasing it (so others' export codes don't change) and can first move all saved work to another participant of the same role, refusing if both worked on the same image. The three removals in point 3 are done on the live panel with this action once it is live. Test site first.
 
+**2026-12-25, later** (after the first five additions above)
+
+> add the following features too and go live directly with all the new features applied: 
+>
+> 1. similar to Images page, I wanna have a new page called "Medical Terms", with similar style of how many unique medical terms (no duplicates) are already annotated, and are remained to be annotated, per selected filters (also multiselection being available).  
+> 2. move everything related to Students cases to a separate new page called "Students", and don't display anything students related on other pages. I want all other pages to be solely focused on Specialists cases as it is now, and all student related material to be in a single separate page. 
+>
+> The following is not a feature, but a very important issue I wanna discuss: 
+> do we currently anyhow back up all the created annotations on Azure itself, making sure nothing is lost in any possible case? Can we do such backups every week, adding newly annotated cases? How much would that cost me, storing all the backups and annotated data on Azure, so that I can be 100% sure that nothing can be lost?
+
+Decisions: a term is the keyword text with case and surrounding spaces ignored, taken from images in the study with a link; it counts as annotated on an image once any specialist answered it there (complete set or not), and as annotated overall once that happened on at least one of its images; the page's filters work like the Images page's, plus a status filter, search and three orders. Students: one Students page holds students' progress, the students, their activity, locks, saved groups (with download) and each image's student side; every other page shows specialists only; the results archive keeps every table. Released straight to live with the earlier five additions, as asked. (The backup question was answered in the conversation; no app change.)
+

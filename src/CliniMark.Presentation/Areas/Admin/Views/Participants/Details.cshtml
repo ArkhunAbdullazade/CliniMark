@@ -6,9 +6,12 @@
     ViewData["Subtitle"] = $"{AdminUi.RoleLabel(person.Role)} · {person.Code}";
 }
 @section Actions {
-    <a class="btn btn-sm btn-outline-secondary" asp-controller="Responses" asp-action="Index" asp-route-role="@(person.IsStudent ? "student" : "specialist")" asp-route-annotatorId="@person.Id">
-        <i class="bi bi-card-checklist"></i> Their responses
-    </a>
+    @if (!person.IsStudent)
+    {
+        <a class="btn btn-sm btn-outline-secondary" asp-controller="Responses" asp-action="Index" asp-route-annotatorId="@person.Id">
+            <i class="bi bi-card-checklist"></i> Their responses
+        </a>
+    }
     @if (row.LockedImages.Count > 0)
     {
         <form method="post" asp-action="ReleaseLocks" asp-route-id="@person.Id" class="d-inline"
@@ -16,7 +19,8 @@
             <button class="btn btn-sm btn-outline-danger" type="submit"><i class="bi bi-unlock"></i> Release their locks</button>
         </form>
     }
-    <a class="btn btn-sm btn-outline-secondary" asp-action="Index"><i class="bi bi-arrow-left"></i> All participants</a>
+    @* Students belong to the Students page, specialists to Participants. *@
+    <a class="btn btn-sm btn-outline-secondary" asp-controller="@(person.IsStudent ? "Students" : "Participants")" asp-action="Index"><i class="bi bi-arrow-left"></i> @(person.IsStudent ? "All students" : "All participants")</a>
 }
 
 <link rel="stylesheet" href="~/css/authForms.css" asp-append-version="true" />
@@ -112,7 +116,14 @@
                             {
                                 <tr>
                                     <td>
-                                        <a class="fw-semibold" asp-controller="Images" asp-action="Details" asp-route-id="@work.ImageId" asp-route-participant="@person.Id">#@work.ImageId</a>
+                                        @if (person.IsStudent)
+                                        {
+                                            <a class="fw-semibold" asp-controller="Students" asp-action="Image" asp-route-id="@work.ImageId">#@work.ImageId</a>
+                                        }
+                                        else
+                                        {
+                                            <a class="fw-semibold" asp-controller="Images" asp-action="Details" asp-route-id="@work.ImageId" asp-route-participant="@person.Id">#@work.ImageId</a>
+                                        }
                                         <div class="muted small">@AdminUi.Title(work.Speciality ?? "") @(work.Modality is { } modality ? "· " + modality : "")</div>
                                     </td>
                                     <td>
