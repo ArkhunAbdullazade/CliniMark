@@ -1,11 +1,10 @@
 @model ImagesViewModel
 @{
     ViewData["Title"] = "Images";
-    ViewData["Subtitle"] = "Every study image with its specialist and student status. Click a row for the annotations.";
+    ViewData["Subtitle"] = "Every study image with its specialist status. Click a row for the annotations.";
     var q = Model.Query;
     var summary = Model.Summary;
     var specialistOptions = new List<(string, string)> { ("open", "Open"), ("in-progress", "In progress"), ("partial", "Has saved answers, not done"), ("done", "Done"), ("removed", "Removed from study") };
-    var studentOptions = new List<(string, string)> { ("open", "Open"), ("in-progress", "In progress"), ("done", "Done") };
 }
 
 <section class="admin-card">
@@ -38,7 +37,6 @@
         <partial name="_MultiSelect" model='MultiSelectModel.For("modality", "Modality", Model.Categories.Modalities, q.Modality)' />
         <partial name="_MultiSelect" model='MultiSelectModel.For("bodyRegion", "Body region", Model.Categories.BodyRegions, q.BodyRegion)' />
         <partial name="_MultiSelect" model='new MultiSelectModel("specialistStatus", "Specialist", specialistOptions, q.SpecialistStatus.ToHashSet(), "Any")' />
-        <partial name="_MultiSelect" model='new MultiSelectModel("studentStatus", "Student", studentOptions, q.StudentStatus.ToHashSet(), "Any")' />
         <div class="filter-actions">
             <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-search"></i> Apply</button>
             <a class="btn btn-sm btn-outline-secondary" asp-action="Index">Clear</a>
@@ -59,10 +57,8 @@
                         <th></th>
                         <th class="d-none d-sm-table-cell">Category</th>
                         <th>Specialist</th>
-                        <th>Student</th>
                         <th class="num d-none d-md-table-cell">Terms</th>
                         <th class="num d-none d-md-table-cell">Answers</th>
-                        <th class="num d-none d-md-table-cell">Groups</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -89,10 +85,8 @@
                                 <div class="muted small">@image.Modality · @image.BodyRegion</div>
                             </td>
                             <td><partial name="_RoleStatus" model="(image.SpecialistDone, image.SpecialistHolder)" /></td>
-                            <td><partial name="_RoleStatus" model="(image.StudentDone, image.StudentHolder)" /></td>
                             <td class="num d-none d-md-table-cell">@image.Keywords</td>
                             <td class="num d-none d-md-table-cell">@image.SpecialistResponses</td>
-                            <td class="num d-none d-md-table-cell">@image.StudentGroups</td>
                         </tr>
                     }
                 </tbody>

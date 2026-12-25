@@ -2,14 +2,15 @@
 @{
     ViewData["Title"] = "Locks";
     ViewData["Subtitle"] = $"Images currently reserved for one person. Empty locks are released automatically after {AdminUi.Hours(Model.StaleAfter)} without the holder opening them.";
-    var tabs = new[] { ("Specialist", false), ("Student", true) };
+    // Student locks are on the Students page.
+    var tabs = new[] { ("Specialist", false) };
 }
 
 <div class="admin-grid admin-grid-tiles mb-3">
     <div class="admin-card stat-tile">
         <div class="stat-label"><i class="bi bi-lock"></i>All locks</div>
         <div class="stat-value">@Model.Locks.Count</div>
-        <div class="stat-sub">@Model.Locks.Count(row => !row.Student) specialist · @Model.Locks.Count(row => row.Student) student</div>
+        <div class="stat-sub">Images reserved for a specialist</div>
     </div>
     <div class="admin-card stat-tile">
         <div class="stat-label"><i class="bi bi-circle-fill text-success" style="font-size:.5rem"></i>Active</div>

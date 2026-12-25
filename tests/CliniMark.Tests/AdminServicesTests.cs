@@ -134,7 +134,7 @@ public sealed class AdminServicesTests
         Assert.Equal(new RoleProgress(3, 0, 1, 2), overview.Student);
         Assert.Equal((2, 1), (overview.Specialists, overview.Students));
         Assert.Equal(2, overview.SpecialistResponses);
-        Assert.Equal(2, overview.ActiveNow);
+        Assert.Equal((1, 1), (overview.ActiveNow, overview.ActiveStudents));
         Assert.Contains(overview.ResponseMix, bin => bin.Label == "Uncertain/Skip" && bin.Count == 1);
         Assert.Equal(1, overview.FirstDrawSeconds.Sum(bin => bin.Count));
         // Image 3 is dermatology: no specialist or student selected it.

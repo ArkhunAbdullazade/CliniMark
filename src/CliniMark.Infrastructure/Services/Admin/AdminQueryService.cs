@@ -57,11 +57,14 @@ public sealed class AdminQueryService
         var studentCount = await context.AnnotatedByStudentsMedDatas.CountAsync(cancellationToken);
         var locks = await GetLocksAsync(cancellationToken);
 
+        // Active in the last 15 minutes, per role: the Overview counts specialists, the Students page students.
         var activeSince = now - TimeSpan.FromMinutes(15);
-        var active = specialistTimes.Concat(studentTimes).Where(item => item.CreatedAt >= activeSince)
+        var active = specialistTimes.Where(item => item.CreatedAt >= activeSince)
             .Select(item => people.ByEmail(item.Email)?.Id).OfType<string>().ToHashSet();
         active.UnionWith(images.Where(image => image.LockedAt >= activeSince && image.SpecialistHolder != null).Select(image => image.SpecialistHolder!));
-        active.UnionWith(images.Where(image => image.StudentLockedAt >= activeSince && image.StudentHolder != null).Select(image => image.StudentHolder!));
+        var activeStudents = studentTimes.Where(item => item.CreatedAt >= activeSince)
+            .Select(item => people.ByEmail(item.Email)?.Id).OfType<string>().ToHashSet();
+        activeStudents.UnionWith(images.Where(image => image.StudentLockedAt >= activeSince && image.StudentHolder != null).Select(image => image.StudentHolder!));
 
         var categories = new Dictionary<string, IReadOnlyList<CategoryProgress>>
         {
@@ -76,6 +79,8 @@ public sealed class AdminQueryService
         var nothingLeft = people.All.Where(person => person.Role is "Professional" or "Medical_Student" && person.HasAccess)
             .Where(person => OpenImagesFor(person, images) == 0)
             .Select(person => new PersonRef(person.Id, person.DisplayName, person.Role)).ToList();
+        var studentsNothingLeft = nothingLeft.Where(person => person.Role == "Medical_Student").ToList();
+        nothingLeft = nothingLeft.Where(person => person.Role == "Professional").ToList();
 
         return new OverviewStats(
             now,
@@ -101,7 +106,9 @@ public sealed class AdminQueryService
             images.Count(image => image.EligibleFor(true) && !image.IsAnnotatedByStudent && !students.Any(person => person.HasAccess && image.Matches(person))),
             nothingLeft,
             images.Count(image => !image.HasUrl),
-            images.Count(image => !image.HasKeyword));
+            images.Count(image => !image.HasKeyword),
+            activeStudents.Count,
+            studentsNothingLeft);
     }
 
     /// <summary>Registrations waiting for the study team's decision: always counted afresh, for the menu badge.</summary>
@@ -447,6 +454,58 @@ public sealed class AdminQueryService
                 entry?.Time ?? TimeSpent.None, entry?.Openings ?? 0, entry?.FirstAt, Latest(entry?.LastAt, item?.LastSaveAt));
         }).OrderByDescending(row => row.LastAt ?? DateTime.MinValue).ThenByDescending(row => row.ImageId).ToList();
         return new ParticipantTime(detail.Row, rows);
+    }
+
+    /// <summary>
+    /// The Medical terms page. Terms come from the images in the study (with a link) that match the category filters;
+    /// a term counts as annotated on an image once any specialist answered it there, in a complete set or not.
+    /// </summary>
+    public async Task<(Paged<TermRow> Rows, TermSummary Summary)> GetTermsAsync(TermQuery query, CancellationToken cancellationToken = default)
+    {
+        var images = FilterCategories(context.MedDatas.AsNoTracking().Where(image => image.ExcludedAt == null && image.ImageUrl != null && image.ImageUrl.Trim() != ""),
+            AdminData.Clean(query.Speciality), AdminData.Clean(query.Modality), AdminData.Clean(query.BodyRegion));
+        var listed = await (from keyword in context.MedDataKeywords.AsNoTracking()
+                            join image in images on keyword.MedDataId equals image.Id
+                            where keyword.Keyword != null && keyword.Keyword.Trim() != ""
+                            select new { keyword.MedDataId, keyword.Keyword }).ToListAsync(cancellationToken);
+        var answered = (await (from answer in context.AnnotatedMedDatas.AsNoTracking()
+                               join image in images on answer.MedDataId equals image.Id
+                               where answer.ExtractedKeyword != null
+                               select new { answer.MedDataId, answer.ExtractedKeyword, answer.PressedButton }).ToListAsync(cancellationToken))
+            .GroupBy(answer => (answer.MedDataId, Term: AdminData.Normalize(answer.ExtractedKeyword)))
+            .ToDictionary(group => group.Key, group => group.Select(answer => answer.PressedButton).ToHashSet());
+
+        var rows = listed.GroupBy(item => AdminData.Normalize(item.Keyword)).Select(group =>
+        {
+            // Shown as most often written; each image counts once, however often it lists the term.
+            var shown = group.GroupBy(item => item.Keyword!.Trim()).OrderByDescending(spelling => spelling.Count()).ThenBy(spelling => spelling.Key, StringComparer.Ordinal).First().Key;
+            int images = 0, done = 0, outlined = 0, notVisible = 0, uncertain = 0;
+            foreach (var imageId in group.Select(item => item.MedDataId).Distinct())
+            {
+                images++;
+                if (!answered.TryGetValue((imageId, group.Key), out var buttons)) continue;
+                done++;
+                if (buttons.Contains(AdminData.SaveButton)) outlined++;
+                else if (buttons.Contains("Not Visible/Abstract")) notVisible++;
+                else uncertain++;
+            }
+            return new TermRow(shown, images, done, outlined, notVisible, uncertain);
+        }).ToList();
+
+        var search = query.Search?.Trim();
+        if (!string.IsNullOrEmpty(search)) rows = rows.Where(row => row.Term.Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
+        var summary = new TermSummary(rows.Count, rows.Count(row => row.AnsweredImages > 0), rows.Count(row => row.AnsweredImages == row.Images),
+            rows.Sum(row => row.Images), rows.Sum(row => row.AnsweredImages));
+        var statuses = AdminData.Clean(query.Status);
+        if (statuses.Length > 0) rows = rows.Where(row => statuses.Contains(row.Status)).ToList();
+        IEnumerable<TermRow> ordered = query.Sort switch
+        {
+            "term" => rows.OrderBy(row => row.Term, StringComparer.OrdinalIgnoreCase),
+            "left" => rows.OrderByDescending(row => row.Left).ThenByDescending(row => row.Images).ThenBy(row => row.Term, StringComparer.OrdinalIgnoreCase),
+            _ => rows.OrderByDescending(row => row.Images).ThenBy(row => row.Term, StringComparer.OrdinalIgnoreCase)
+        };
+        var page = ClampPage(query.Page, rows.Count);
+        return (new Paged<TermRow>(ordered.Skip((page - 1) * PageSize).Take(PageSize).ToList(), page, PageSize, rows.Count), summary);
     }
 
     /// <summary>

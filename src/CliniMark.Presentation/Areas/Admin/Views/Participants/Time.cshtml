@@ -80,7 +80,7 @@
                     {
                         <tr>
                             <td>
-                                <a class="fw-semibold" asp-controller="Images" asp-action="Details" asp-route-id="@image.ImageId">#@image.ImageId</a>
+                                <a class="fw-semibold" asp-controller="@(Model.Data.Row.Person.IsStudent ? "Students" : "Images")" asp-action="@(Model.Data.Row.Person.IsStudent ? "Image" : "Details")" asp-route-id="@image.ImageId">#@image.ImageId</a>
                                 <div class="muted small">@AdminUi.Title(image.Speciality ?? "") @(image.Modality is { } modality ? "· " + modality : "")</div>
                             </td>
                             <td>

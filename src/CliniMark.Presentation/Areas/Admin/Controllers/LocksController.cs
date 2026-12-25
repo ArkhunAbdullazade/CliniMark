@@ -7,8 +7,9 @@ namespace CliniMark.Presentation.Areas.Admin.Controllers;
 
 public class LocksController(AdminQueryService queries, AssignmentAdminService assignments) : AdminController
 {
+    // Specialist locks only; student locks are on the Students page.
     public async Task<IActionResult> Index(CancellationToken cancellationToken) =>
-        View(new LocksViewModel(await queries.GetLocksAsync(cancellationToken), queries.StaleAfter));
+        View(new LocksViewModel((await queries.GetLocksAsync(cancellationToken)).Where(row => !row.Student).ToList(), queries.StaleAfter));
 
     [HttpPost]
     public async Task<IActionResult> Release(string[] selected)

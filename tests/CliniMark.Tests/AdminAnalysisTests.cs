@@ -258,6 +258,34 @@ public sealed class AdminAnalysisTests
         Assert.DoesNotContain((await db.Queries.GetAnalysisAsync(new AnalysisQuery())).Gaps.SelectMany(gap => gap.Specialists), person => person.Id == db.First.Id);
     }
 
+    [Fact]
+    public async Task MedicalTermsCountEachDistinctTermOnceWithTheImagesItWasAnnotatedOn()
+    {
+        await using var db = await Fixture.CreateAsync();
+        await db.AnswerAsync(db.First, 4, "finding");
+        await db.AnswerAsync(db.Second, 4, "finding", "Uncertain/Skip");
+        await db.AnswerAsync(db.First, 5, " Finding ", "Not Visible/Abstract");
+        db.Context.MedDataKeywords.Add(new MedDataKeyword { MedDataId = 6, Keyword = "FINDING" });
+        await db.Context.SaveChangesAsync();
+
+        var (rows, summary) = await db.Queries.GetTermsAsync(new TermQuery());
+
+        // Image 9 is out of the study; image 6 lists the term twice but counts once.
+        Assert.Equal(new TermSummary(2, 1, 0, 8, 2), summary);
+        var finding = rows.Items.First();
+        Assert.Equal(new TermRow("finding", 7, 2, 1, 1, 0), finding);
+        Assert.Equal((5, TermQuery.Some), (finding.Left, finding.Status));
+        Assert.Equal(new TermRow("margin", 1, 0, 0, 0, 0), rows.Items[1]);
+
+        var mri = await db.Queries.GetTermsAsync(new TermQuery { Modality = ["MRI"], Status = [TermQuery.NotYet] });
+        Assert.Equal(new TermSummary(2, 1, 0, 4, 2), mri.Summary);
+        Assert.Equal(["margin"], mri.Rows.Items.Select(row => row.Term));
+        Assert.Equal(["margin"], (await db.Queries.GetTermsAsync(new TermQuery { Search = "MARG" })).Rows.Items.Select(row => row.Term));
+        Assert.Equal(["finding", "margin"], (await db.Queries.GetTermsAsync(new TermQuery { Sort = "term", Status = [TermQuery.NotYet, TermQuery.Some] })).Rows.Items
+            .Select(row => row.Term));
+        Assert.Equal("finding", (await db.Queries.GetTermsAsync(new TermQuery { Sort = "left" })).Rows.Items[0].Term);
+    }
+
     private sealed class Fixture : IAsyncDisposable
     {
         private readonly SqliteConnection connection;
@@ -343,11 +371,11 @@ public sealed class AdminAnalysisTests
             await Context.SaveChangesAsync();
         }
 
-        public async Task<int> AnswerAsync(User user, int imageId, string term)
+        public async Task<int> AnswerAsync(User user, int imageId, string term, string button = "Save and Next Term")
         {
             var answer = new AnnotatedMedData
             {
-                MedDataId = imageId, Email = user.Email, FullName = user.FullName, ExtractedKeyword = term, PressedButton = "Save and Next Term",
+                MedDataId = imageId, Email = user.Email, FullName = user.FullName, ExtractedKeyword = term, PressedButton = button,
                 CreatedAt = DateTime.UtcNow, Timestamps = "(0,0)"
             };
             Context.AnnotatedMedDatas.Add(answer);

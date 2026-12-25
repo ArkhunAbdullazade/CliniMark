@@ -78,7 +78,10 @@ public sealed record OverviewStats(
     int UnreachableStudentImages,
     IReadOnlyList<PersonRef> NothingLeft,
     int ImagesMissingUrl,
-    int ImagesMissingKeywords);
+    int ImagesMissingKeywords,
+    // The Overview shows specialists only (ActiveNow, NothingLeft); these are for the Students page.
+    int ActiveStudents = 0,
+    IReadOnlyList<PersonRef>? StudentsNothingLeft = null);
 
 // Every list may hold several values (any of them matches); an empty list doesn't filter.
 public sealed class ImageQuery
@@ -158,6 +161,42 @@ public sealed record ParticipantBreakdown(bool TheirSelection, string[] Modaliti
     public int DoneByOthers => Rows.Sum(row => row.DoneByOthers);
     public int RemainingForThem => Rows.Sum(row => row.RemainingForThem);
     public int OpenInStudy => Rows.Sum(row => row.OpenInStudy);
+}
+
+/// <summary>
+/// The Medical terms page: every distinct term (spelling and case ignored) among the images in the study that match the
+/// category filters, with how many of its images specialists answered it on. Status narrows the list only.
+/// </summary>
+public sealed class TermQuery
+{
+    public const string NotYet = "not-annotated", Some = "some", All = "all";
+    public string? Search { get; set; }
+    public string[] Speciality { get; set; } = [];
+    public string[] Modality { get; set; } = [];
+    public string[] BodyRegion { get; set; } = [];
+    public string[] Status { get; set; } = [];
+    // "images" (most images first), "left" (most images still to answer first) or "term" (A to Z).
+    public string? Sort { get; set; }
+    public int Page { get; set; } = 1;
+
+    public int ActiveFilters => new[] { Speciality, Modality, BodyRegion, Status }.Count(list => AdminData.Clean(list).Length > 0)
+        + (string.IsNullOrWhiteSpace(Search) ? 0 : 1);
+}
+
+/// <summary>
+/// One distinct term: the images listing it, and how many of those a specialist answered it on (Outlined, Uncertain or
+/// Not visible, counting each image once: an outline wins over Not visible, which wins over Uncertain).
+/// </summary>
+public sealed record TermRow(string Term, int Images, int AnsweredImages, int Outlined, int NotVisible, int Uncertain)
+{
+    public int Left => Images - AnsweredImages;
+    public string Status => AnsweredImages == 0 ? TermQuery.NotYet : AnsweredImages < Images ? TermQuery.Some : TermQuery.All;
+}
+
+/// <summary>The terms matching the category filters and search (before the status filter), counted for the top of the page.</summary>
+public sealed record TermSummary(int Terms, int Annotated, int FullyAnnotated, int Pairs, int AnsweredPairs)
+{
+    public int NotYet => Terms - Annotated;
 }
 
 /// <summary>One step of a participant's image order, with the images still waiting for them there.</summary>

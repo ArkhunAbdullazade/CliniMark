@@ -1,27 +1,19 @@
 @model ParticipantsViewModel
 @{
     ViewData["Title"] = "Participants";
-    ViewData["Subtitle"] = "Everyone who signed up, with their progress and current work. Admin accounts are not listed.";
+    ViewData["Subtitle"] = "Every specialist who signed up, with their progress and current work. Admin accounts are not listed.";
 }
 
 <section class="admin-card">
     <div class="filter-toggle d-sm-none">
         <button class="btn btn-sm btn-outline-secondary w-100" type="button" data-bs-toggle="collapse" data-bs-target="#participant-filters" aria-expanded="false" aria-controls="participant-filters">
-            <i class="bi bi-funnel" aria-hidden="true"></i> Filters@(new[] { Model.Role, Model.Search, Model.Access }.Count(value => !string.IsNullOrWhiteSpace(value)) is var active && active > 0 ? $" ({active} on)" : "")
+            <i class="bi bi-funnel" aria-hidden="true"></i> Filters@(new[] { Model.Search, Model.Access }.Count(value => !string.IsNullOrWhiteSpace(value)) is var active && active > 0 ? $" ({active} on)" : "")
         </button>
     </div>
     <form class="filter-bar collapse d-sm-flex" id="participant-filters" method="get">
         <div class="grow">
             <label class="form-label" for="search">Search</label>
             <input class="form-control form-control-sm" id="search" name="search" value="@Model.Search" placeholder="Name, email, workplace or code" />
-        </div>
-        <div>
-            <label class="form-label" for="role">Role</label>
-            <select class="form-select form-select-sm" id="role" name="role" data-autosubmit>
-                <option value="">Everyone</option>
-                <option value="specialist" selected="@(Model.Role == "specialist")">Specialists</option>
-                <option value="student" selected="@(Model.Role == "student")">Students</option>
-            </select>
         </div>
         <div>
             <label class="form-label" for="access">Access</label>

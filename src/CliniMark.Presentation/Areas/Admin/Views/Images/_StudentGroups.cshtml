@@ -1,0 +1,38 @@
+@model ImageDetail
+@* The student side of the image page (Students → image): the labelled groups students saved. *@
+<section class="admin-card">
+    <div class="admin-card-header">
+        <div>
+            <h2 class="admin-card-title">Student groups</h2>
+            <p class="admin-card-note">Labelled groups submitted together by one student</p>
+        </div>
+    </div>
+    @if (Model.Groups.Count == 0)
+    {
+        <div class="empty-state"><i class="bi bi-mortarboard"></i>No student annotations yet.</div>
+    }
+    else
+    {
+        <div class="admin-table-wrap">
+            <table class="table admin-table align-middle">
+                <thead><tr><th>Label</th><th>Student</th><th>Saved</th></tr></thead>
+                <tbody>
+                    @foreach (var group in Model.Groups)
+                    {
+                        <tr data-shape="g@(group.Id)">
+                            <td class="fw-semibold">@group.Label</td>
+                            <td>
+                                @if (group.AnnotatorId != null)
+                                {
+                                    <a asp-controller="Participants" asp-action="Details" asp-route-id="@group.AnnotatorId">@group.AnnotatorName</a>
+                                }
+                                else { @group.AnnotatorName }
+                            </td>
+                            <td class="text-nowrap"><time datetime="@AdminUi.Iso(group.CreatedAt)" data-local="datetime"></time></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

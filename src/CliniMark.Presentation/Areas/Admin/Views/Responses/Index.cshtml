@@ -2,7 +2,7 @@
 @{
     var q = Model.Query;
     ViewData["Title"] = "Responses";
-    ViewData["Subtitle"] = "Every saved answer, newest first. Filter, then download exactly what you see.";
+    ViewData["Subtitle"] = "Every saved specialist answer, newest first. Filter, then download exactly what you see.";
     var people = Model.People.Where(person => person.IsStudent == q.IsStudent).OrderBy(person => person.DisplayName).ToList();
 }
 @section Actions {
@@ -19,14 +19,6 @@
 }
 
 <section class="admin-card">
-    <ul class="nav nav-tabs px-3 pt-2">
-        <li class="nav-item">
-            <a class="nav-link @(q.IsStudent ? "" : "active")" asp-action="Index" asp-route-role="specialist"><span class="series-dot specialist me-1"></span>Specialist answers</a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link @(q.IsStudent ? "active" : "")" asp-action="Index" asp-route-role="student"><span class="series-dot student me-1"></span>Student groups</a>
-        </li>
-    </ul>
     <div class="filter-toggle d-sm-none">
         <button class="btn btn-sm btn-outline-secondary w-100" type="button" data-bs-toggle="collapse" data-bs-target="#response-filters" aria-expanded="false" aria-controls="response-filters">
             <i class="bi bi-funnel" aria-hidden="true"></i> Filters@(new[] { q.Button, q.Speciality, q.Modality, q.AnnotatorId, q.Term, q.From?.ToString(), q.To?.ToString(), q.Completeness == Completeness.All ? null : "set" }.Count(value => !string.IsNullOrWhiteSpace(value)) is var active && active > 0 ? $" ({active} on)" : "")

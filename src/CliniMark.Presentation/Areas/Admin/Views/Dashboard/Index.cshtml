@@ -2,9 +2,10 @@
 @{
     var s = Model.Stats;
     ViewData["Title"] = "Overview";
-    ViewData["Subtitle"] = "Live study progress. Figures refresh at most once a minute.";
+    ViewData["Subtitle"] = "Live specialist progress. Figures refresh at most once a minute.";
     var chartData = new
     {
+        role = "specialist",
         activity = s.Activity.Select(bucket => new { hour = AdminUi.Iso(bucket.HourUtc), specialist = bucket.Specialist, student = bucket.Student }),
         signups = s.Signups.Select(bucket => new { hour = AdminUi.Iso(bucket.HourUtc), specialist = bucket.Specialist, student = bucket.Student }),
         mix = s.ResponseMix.Select(bin => new { label = AdminUi.ButtonLabel(bin.Label), count = bin.Count }),
@@ -25,7 +26,7 @@
 
 <section class="admin-card ledger" aria-label="Study state">
     <div class="ledger-progress">
-        @foreach (var (label, role, progress) in new[] { ("Specialist progress", "specialist", s.Specialist), ("Student progress", "student", s.Student) })
+        @foreach (var (label, role, progress) in new[] { ("Specialist progress", "specialist", s.Specialist) })
         {
             <div>
                 <div class="ledger-name"><span class="series-dot @role"></span>@label</div>
@@ -41,14 +42,14 @@
     </div>
     <dl class="ledger-facts">
         <div class="ledger-fact">
-            <dt>Done by both roles</dt>
-            <dd class="ledger-value">@s.DoneByBoth <small>of @s.TotalImages</small></dd>
-            <dd class="stat-sub">@s.SpecialistResponses specialist answers · @s.StudentGroups student groups</dd>
+            <dt>Term answers saved</dt>
+            <dd class="ledger-value">@s.SpecialistResponses.ToString("N0") <small>answers</small></dd>
+            <dd class="stat-sub">Every saved specialist answer, incomplete sets included</dd>
         </div>
         <div class="ledger-fact">
-            <dt>Participants</dt>
-            <dd class="ledger-value">@(s.Specialists + s.Students) <small>signed up</small></dd>
-            <dd class="stat-sub">@s.Specialists @(s.Specialists == 1 ? "specialist" : "specialists") · @s.Students @(s.Students == 1 ? "student" : "students") · @s.ActiveNow active in the last 15 min</dd>
+            <dt><a asp-controller="Participants" asp-action="Index">Specialists</a></dt>
+            <dd class="ledger-value">@s.Specialists <small>signed up</small></dd>
+            <dd class="stat-sub">@s.ActiveNow active in the last 15 min</dd>
         </div>
         <div class="ledger-fact @(s.StaleLocks > 0 ? "is-alert" : "")">
             <dt><a asp-controller="Locks" asp-action="Index">Locks to review</a></dt>
@@ -69,7 +70,7 @@
         <div class="admin-card-header">
             <div>
                 <h2 class="admin-card-title">Annotation activity</h2>
-                <p class="admin-card-note">Saved specialist answers and student groups, in your local time</p>
+                <p class="admin-card-note">Saved specialist answers, in your local time</p>
             </div>
             <div class="btn-group btn-group-sm" role="group" aria-label="Activity range">
                 <input type="radio" class="btn-check" name="activity-range" id="range-days" value="days" checked>
@@ -93,15 +94,11 @@
                 {
                     <li><i class="bi bi-exclamation-triangle text-warning"></i><span><strong>@s.UnreachableSpecialistImages</strong> open specialist images match no specialist's selections, so nobody will be offered them.</span></li>
                 }
-                @if (s.UnreachableStudentImages > 0 && s.Students > 0)
-                {
-                    <li><i class="bi bi-exclamation-triangle text-warning"></i><span><strong>@s.UnreachableStudentImages</strong> open student images match no student's selections.</span></li>
-                }
                 @if (s.NothingLeft.Count > 0)
                 {
                     <li>
                         <i class="bi bi-hourglass-bottom text-primary"></i>
-                        <span><strong>@s.NothingLeft.Count</strong> @(s.NothingLeft.Count == 1 ? "participant has" : "participants have") no images left for their selections:
+                        <span><strong>@s.NothingLeft.Count</strong> @(s.NothingLeft.Count == 1 ? "specialist has" : "specialists have") no images left for their selections:
                             @foreach (var person in s.NothingLeft.Take(8))
                             {
                                 <a class="me-1" asp-controller="Participants" asp-action="Details" asp-route-id="@person.Id">@person.Name</a>
@@ -116,18 +113,18 @@
                 }
                 @if (s.ImagesMissingKeywords > 0)
                 {
-                    <li><i class="bi bi-tags text-secondary"></i><span><strong>@s.ImagesMissingKeywords</strong> images have no terms, so only students see them.</span></li>
+                    <li><i class="bi bi-tags text-secondary"></i><span><strong>@s.ImagesMissingKeywords</strong> images have no terms, so no specialist is given them.</span></li>
                 }
                 @if (s.StaleLocks > 0)
                 {
                     <li><i class="bi bi-lock text-danger"></i><span><a asp-controller="Locks" asp-action="Index"><strong>@s.StaleLocks</strong> stale @(s.StaleLocks == 1 ? "lock" : "locks")</a> @(s.StaleLocks == 1 ? "is" : "are") waiting for a decision.</span></li>
                 }
-                @if (s.Specialists + s.Students == 0)
+                @if (s.Specialists == 0)
                 {
-                    <li><i class="bi bi-info-circle text-secondary"></i><span>No participants have signed up yet.</span></li>
+                    <li><i class="bi bi-info-circle text-secondary"></i><span>No specialists have signed up yet.</span></li>
                 }
             </ul>
-            @if (s.UnreachableSpecialistImages + s.UnreachableStudentImages + s.NothingLeft.Count + s.ImagesMissingUrl + s.ImagesMissingKeywords + s.StaleLocks == 0 && s.Specialists + s.Students > 0)
+            @if (s.UnreachableSpecialistImages + s.NothingLeft.Count + s.ImagesMissingUrl + s.ImagesMissingKeywords + s.StaleLocks == 0 && s.Specialists > 0)
             {
                 <div class="empty-state py-3"><i class="bi bi-check-circle"></i>Nothing needs attention right now.</div>
             }
@@ -139,7 +136,7 @@
     <div class="admin-card-header">
         <div>
             <h2 class="admin-card-title">Progress by category</h2>
-            <p class="admin-card-note">Images per value, split into done, in progress and open for the chosen role</p>
+            <p class="admin-card-note">Images per value, split into done, in progress and open for specialists</p>
         </div>
         <div class="d-flex gap-2 flex-wrap">
             <select class="form-select form-select-sm w-auto" id="category-dimension" aria-label="Category">
@@ -148,12 +145,6 @@
                     <option value="@key">@key</option>
                 }
             </select>
-            <div class="btn-group btn-group-sm" role="group" aria-label="Role">
-                <input type="radio" class="btn-check" name="category-role" id="category-specialist" value="specialist" checked>
-                <label class="btn btn-outline-secondary" for="category-specialist">Specialists</label>
-                <input type="radio" class="btn-check" name="category-role" id="category-student" value="student">
-                <label class="btn btn-outline-secondary" for="category-student">Students</label>
-            </div>
         </div>
     </div>
     <div class="admin-card-body">
@@ -188,7 +179,7 @@
         <div class="admin-card-header">
             <div>
                 <h2 class="admin-card-title">Sign-ups</h2>
-                <p class="admin-card-note">Accounts created over time, by role</p>
+                <p class="admin-card-note">Specialist accounts created over time</p>
             </div>
         </div>
         <div class="admin-card-body"><div class="chart-box"><canvas id="signup-chart" aria-label="Sign-ups chart"></canvas></div></div>

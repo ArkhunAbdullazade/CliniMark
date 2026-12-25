@@ -7,12 +7,17 @@ namespace CliniMark.Presentation.Areas.Admin.Controllers;
 
 public class ResponsesController(AdminQueryService queries, ResultsExportService export) : AdminController
 {
-    public async Task<IActionResult> Index([FromQuery] ResponseQuery query, CancellationToken cancellationToken) =>
-        View(new ResponsesViewModel(await queries.GetResponsesAsync(query, cancellationToken), query,
+    // Specialist answers only; student groups are on the Students page.
+    public async Task<IActionResult> Index([FromQuery] ResponseQuery query, CancellationToken cancellationToken)
+    {
+        query.Role = "specialist";
+        return View(new ResponsesViewModel(await queries.GetResponsesAsync(query, cancellationToken), query,
             await queries.GetCategoryOptionsAsync(cancellationToken), await queries.GetPeopleAsync(cancellationToken)));
+    }
 
     public async Task<IActionResult> Download([FromQuery] ResponseQuery query, IdentityMode identity, CancellationToken cancellationToken)
     {
+        query.Role = "specialist";
         try
         {
             var stream = await export.CreateResponsesCsvAsync(query, identity, cancellationToken);
