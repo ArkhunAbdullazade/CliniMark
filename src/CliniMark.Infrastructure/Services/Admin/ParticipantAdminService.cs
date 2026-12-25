@@ -258,38 +258,56 @@ public sealed class ParticipantAdminService
         return images.ToHashSet();
     }
 
-    /// <summary>Adds a step to the end of a participant's image order. Blank values match any value.</summary>
-    public async Task<ReleaseResult> AddPriorityAsync(string userId, string? modality, string? speciality, string? bodyRegion, string adminUserId,
-        CancellationToken cancellationToken = default, Func<string, string>? label = null)
+    // A count above this is surely a typing slip: no participant's selection holds that many images.
+    public const int MaxStepCount = 100_000;
+
+    /// <summary>
+    /// Adds a step to the end of a participant's image order: any values per category (none matches any value) and,
+    /// optionally, how many images they should complete in it before moving on.
+    /// </summary>
+    public async Task<ReleaseResult> AddPriorityAsync(string userId, IEnumerable<string?>? modality, IEnumerable<string?>? speciality,
+        IEnumerable<string?>? bodyRegion, int? count, string adminUserId, CancellationToken cancellationToken = default, Func<string, string>? label = null)
     {
         var user = await userManager.FindByIdAsync(userId);
         if (user == null || user.AccessStatus == ParticipantAccess.Removed) return new ReleaseResult(false, "This participant no longer exists.");
+        if (CountProblem(count) is { } problem) return new ReleaseResult(false, problem);
         var step = new ParticipantPriority
         {
-            UserId = userId, Modality = ParticipantPriority.Clean(modality), Speciality = ParticipantPriority.Clean(speciality),
-            BodyRegion = ParticipantPriority.Clean(bodyRegion), CreatedAt = DateTime.UtcNow
+            UserId = userId, Modality = ParticipantPriority.Join(modality), Speciality = ParticipantPriority.Join(speciality),
+            BodyRegion = ParticipantPriority.Join(bodyRegion), Count = count, CreatedAt = DateTime.UtcNow
         };
         if (step.Modality == null && step.Speciality == null && step.BodyRegion == null)
-            return new ReleaseResult(false, "Choose a modality, a speciality or a body region for this step.");
+            return new ReleaseResult(false, "Choose at least one modality, speciality or body region for this step.");
         var steps = await StepsAsync(userId, cancellationToken);
-        if (steps.Any(item => item.Modality == step.Modality && item.Speciality == step.Speciality && item.BodyRegion == step.BodyRegion))
+        // The same images twice only makes sense with counts ("100 brain MRIs, then 50 CTs, then 100 more brain MRIs").
+        if (step.Count == null && steps.Any(item => item.Count == null && item.Modality == step.Modality && item.Speciality == step.Speciality
+                && item.BodyRegion == step.BodyRegion))
             return new ReleaseResult(false, $"{Describe(step, label)} is already in their order.");
         step.Position = steps.Count + 1;
         context.ParticipantPriorities.Add(step);
         context.AdminActions.Add(AssignmentAdminService.Audit(adminUserId, "add-image-order-step", null, userId,
-            new { step.Position, step.Modality, step.Speciality, step.BodyRegion }));
+            new { step.Position, step.Modality, step.Speciality, step.BodyRegion, step.Count }));
         await context.SaveChangesAsync(cancellationToken);
         return new ReleaseResult(true, $"Added step {step.Position}: {Describe(step, label)}.");
     }
 
-    /// <summary>Moves a step one place up or down in a participant's image order, or removes it.</summary>
+    // Shared with "Add as step" and changing a step's count; blank means no count.
+    private static string? CountProblem(int? count) => count is { } value && (value < 1 || value > MaxStepCount)
+        ? $"The count must be a whole number from 1 to {MaxStepCount:N0}, or blank for no count."
+        : null;
+
+    /// <summary>
+    /// Moves a step one place up or down in a participant's image order, removes it, or ("count") sets how many images
+    /// it asks for (blank for no count). Images already completed in the step keep counting.
+    /// </summary>
     public async Task<ReleaseResult> ChangePriorityAsync(string userId, int stepId, string change, string adminUserId, CancellationToken cancellationToken = default,
-        Func<string, string>? label = null)
+        Func<string, string>? label = null, int? count = null)
     {
         var steps = await StepsAsync(userId, cancellationToken);
         var index = steps.FindIndex(item => item.Id == stepId);
         if (index < 0) return new ReleaseResult(false, "That step is no longer in their order.");
         var step = steps[index];
+        var before = step.Count;
         switch (change)
         {
             case "up" when index > 0:
@@ -302,32 +320,60 @@ public sealed class ParticipantAdminService
                 context.ParticipantPriorities.Remove(step);
                 steps.RemoveAt(index);
                 break;
+            case "count" when CountProblem(count) is { } problem:
+                return new ReleaseResult(false, problem);
+            case "count" when count == step.Count:
+                return new ReleaseResult(false, $"Step {step.Position} already asks for {CountText(count)}.");
+            case "count":
+                step.Count = count;
+                break;
             case "up" or "down":
                 return new ReleaseResult(false, "That step can't move further.");
             default:
                 return new ReleaseResult(false, "Unknown change.");
         }
         for (var position = 0; position < steps.Count; position++) steps[position].Position = position + 1;
-        context.AdminActions.Add(AssignmentAdminService.Audit(adminUserId, change == "remove" ? "remove-image-order-step" : "move-image-order-step", null, userId,
-            new { change, step.Modality, step.Speciality, step.BodyRegion }));
+        context.AdminActions.Add(AssignmentAdminService.Audit(adminUserId, change switch
+            {
+                "remove" => "remove-image-order-step",
+                "count" => "change-image-order-count",
+                _ => "move-image-order-step"
+            }, null, userId,
+            new { change, step.Modality, step.Speciality, step.BodyRegion, step.Count, CountBefore = before }));
         await context.SaveChangesAsync(cancellationToken);
-        return new ReleaseResult(true, change == "remove" ? $"Removed {Describe(step, label)} from their order." : $"Moved {Describe(step, label)} {change} to step {step.Position}.");
+        return new ReleaseResult(true, change switch
+        {
+            "remove" => $"Removed {Describe(step, label)} from their order.",
+            "count" => $"Step {step.Position} now asks for {CountText(step.Count)}: {Describe(step, label, withCount: false)}.",
+            _ => $"Moved {Describe(step, label)} {change} to step {step.Position}."
+        });
     }
+
+    private static string CountText(int? count) => count switch
+    {
+        null => "no set number of images",
+        1 => "1 image",
+        { } value => $"{value:N0} images"
+    };
 
     private Task<List<ParticipantPriority>> StepsAsync(string userId, CancellationToken cancellationToken) =>
         context.ParticipantPriorities.Where(step => step.UserId == userId).OrderBy(step => step.Position).ThenBy(step => step.Id).ToListAsync(cancellationToken);
 
     // The step in words for the admin's messages; label gives a value's display text (the admin pages pass the study's lists).
-    public static string Describe(ParticipantPriority step, Func<string, string>? label = null)
+    public static string Describe(ParticipantPriority step, Func<string, string>? label = null, bool withCount = true)
     {
         label ??= Title;
-        return string.Join(" · ", new[]
+        var what = string.Join(" · ", new[]
         {
-            step.Modality is { } modality ? label(modality) : "Any modality",
-            step.Speciality is { } speciality ? label(speciality) : "any speciality",
-            step.BodyRegion is { } bodyRegion ? label(bodyRegion) : "any body region"
+            Names(step.Modalities, "Any modality", label),
+            Names(step.Specialities, "any speciality", label),
+            Names(step.BodyRegions, "any body region", label)
         });
+        return withCount && step.Count is { } count ? $"{CountText(count)} of {what}" : what;
     }
+
+    public static string Names(string[] values, string any, Func<string, string>? label = null) =>
+        values.Length == 0 ? any : string.Join(", ", values.Select(label ?? Title));
 
     private static string Title(string value) => value.Length == 0 ? value : char.ToUpperInvariant(value[0]) + value[1..];
 }

@@ -8,7 +8,9 @@
     var b = Model.Breakdown;
     var allLabel = b.TheirSelection ? "Their selection" : "All";
     var returnUrl = AdminUi.CurrentUrl(Context.Request);
-    var inOrder = Model.Priorities.Select(step => (step.Modality, step.Speciality, step.BodyRegion)).ToHashSet();
+    // A step naming exactly this one combination; wider steps (several values, or "any") don't hide the button.
+    var inOrder = Model.Priorities.Where(step => step.Modalities.Length == 1 && step.Specialities.Length == 1 && step.BodyRegions.Length == 1)
+        .Select(step => (step.Modalities[0], step.Specialities[0], step.BodyRegions[0])).ToHashSet();
     static string Name(string value) => AdminUi.Label(value);
     var work = person.IsStudent ? "groups saved" : "completed";
 }

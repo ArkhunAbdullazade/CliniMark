@@ -1,20 +1,22 @@
 @model ParticipantPageModel
 @*
     The order the study team set for this participant's images (ParticipantPriorities). Each new image comes from the
-    first step that still has an image for them within their own selection; then the rest of their selection follows.
+    first step that still has an image for them within their own selection and hasn't reached its count; then the rest
+    of their selection follows. Counting: ParticipantPriority.Credit, the same rule the claim of their next image uses.
 *@
 @{
     var person = Model.Detail.Row.Person;
     var steps = Model.Priorities;
     var returnUrl = AdminUi.CurrentUrl(Context.Request);
-    static string Name(string? value, string any) => value == null ? any : AdminUi.Label(value);
+    static string Names(string[] values, string any) => ParticipantAdminService.Names(values, any, AdminUi.Label);
+    static string Images(int count) => count == 1 ? "1 image" : $"{count:N0} images";
     // Only values within their own selection can give them images; an empty list in their selection allows every value.
     IReadOnlyList<string> Choices(string[] theirs, IReadOnlyList<string> all) => theirs.Length == 0 ? all : all.Where(theirs.Contains).ToList();
     var choices = new[]
     {
-        ("modality", "Modality", "Any modality", Choices(person.Filters.Modalities, Model.Categories.Modalities)),
-        ("speciality", "Speciality", "Any speciality", Choices(person.Filters.Specialities, Model.Categories.Specialities)),
-        ("bodyRegion", "Body region", "Any body region", Choices(person.Filters.BodyRegions, Model.Categories.BodyRegions))
+        MultiSelectModel.For("modality", "Modality", Choices(person.Filters.Modalities, Model.Categories.Modalities), null, "Any modality", "order-modality"),
+        MultiSelectModel.For("speciality", "Speciality", Choices(person.Filters.Specialities, Model.Categories.Specialities), null, "Any speciality", "order-speciality"),
+        MultiSelectModel.For("bodyRegion", "Body region", Choices(person.Filters.BodyRegions, Model.Categories.BodyRegions), null, "Any body region", "order-bodyRegion")
     };
 }
 <section class="admin-card mb-3" id="image-order">
@@ -22,9 +24,9 @@
         <div>
             <h2 class="admin-card-title"><i class="bi bi-list-ol" aria-hidden="true"></i> Image order</h2>
             <p class="admin-card-note">
-                Choose what @person.DisplayName annotates first. Each new image comes from the first step below that still has images for them,
-                always within their own selection. When every step is used up, they continue with the rest of their selection as usual.
-                An image they already have open stays theirs until they finish or skip it.
+                Choose what @person.DisplayName annotates first, then second, and so on, for example 200 brain MRIs, then 200 gastroenterology CTs.
+                Each new image comes from the first step below that hasn't reached its count and still has images for them, always within their own selection.
+                A step without a count lasts until nothing is left in it. When every step is done, they continue with the rest of their selection as usual.
             </p>
         </div>
     </div>
@@ -42,14 +44,33 @@
             <ol class="order-list">
                 @foreach (var step in steps)
                 {
-                    <li class="order-step @(!step.InTheirSelection || step.LeftForThem == 0 ? "is-skipped" : "")">
+                    var skipped = !step.InTheirSelection || step.Reached || step.LeftForThem == 0;
+                    <li class="order-step @(skipped ? "is-skipped" : "") @(step.Current ? "is-current" : "")">
                         <span class="order-number" aria-hidden="true">@step.Position</span>
                         <div class="order-what">
-                            <div class="order-name">@Name(step.Modality, "Any modality") · @Name(step.Speciality, "any speciality") · @Name(step.BodyRegion, "any body region")</div>
+                            <div class="order-name">
+                                @if (step.Count is { } count)
+                                {
+                                    <span class="order-count">@Images(count)</span>
+                                }
+                                @Names(step.Modalities, "Any modality") · @Names(step.Specialities, "any speciality") · @Names(step.BodyRegions, "any body region")
+                            </div>
                             <div class="order-sub">
+                                @if (step.Count is { } target)
+                                {
+                                    <span>@step.Done.ToString("N0") of @target.ToString("N0") done@(step.Reached ? "" : $" · {step.StillToDo:N0} to go")</span>
+                                }
+                                else
+                                {
+                                    <span>No count: until nothing is left · @step.Done.ToString("N0") done here</span>
+                                }
                                 @if (!step.InTheirSelection)
                                 {
                                     <span class="state state-stale"><i class="bi bi-exclamation-circle"></i>Outside their selection, so it's skipped</span>
+                                }
+                                else if (step.Reached)
+                                {
+                                    <span class="state state-done"><i class="bi bi-check2-circle"></i>Count reached, so they've moved on</span>
                                 }
                                 else if (step.LeftForThem == 0)
                                 {
@@ -57,11 +78,27 @@
                                 }
                                 else
                                 {
-                                    <span>@step.LeftForThem @(step.LeftForThem == 1 ? "image" : "images") left for them</span>
+                                    <span>· @(step.StillToDo > step.LeftForThem ? $"only {Images(step.LeftForThem)}" : Images(step.LeftForThem)) left for them here</span>
+                                    @if (step.Current)
+                                    {
+                                        <span class="state state-active"><i class="bi bi-arrow-right-circle"></i>Their next new image comes from here</span>
+                                    }
                                 }
                             </div>
+                            @if (step.Count is { } goal && goal > 0)
+                            {
+                                <div class="order-progress" aria-hidden="true"><span style="width: @(Math.Min(100, step.Done * 100 / goal))%"></span></div>
+                            }
                         </div>
                         <div class="order-actions">
+                            <form method="post" asp-action="ChangePriority" asp-route-id="@person.Id" class="order-count-form">
+                                <input type="hidden" name="step" value="@step.Id" />
+                                <input type="hidden" name="change" value="count" />
+                                <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                <input class="form-control form-control-sm" type="number" name="count" min="1" max="@ParticipantAdminService.MaxStepCount" step="1"
+                                       value="@step.Count" placeholder="No count" aria-label="Count for step @step.Position" title="Images to complete in this step; blank for no count" />
+                                <button class="btn btn-sm btn-outline-secondary" type="submit" aria-label="Set the count of step @step.Position">Set</button>
+                            </form>
                             @foreach (var (change, icon, label, disabled) in new[]
                             {
                                 ("up", "bi-arrow-up", "Move up", step.Position == 1),
@@ -82,25 +119,26 @@
                 }
             </ol>
         }
-        <form method="post" asp-action="AddPriority" asp-route-id="@person.Id" class="order-add">
+        <form method="post" asp-action="AddPriority" asp-route-id="@person.Id" class="order-add" data-multi-select-manual>
             <input type="hidden" name="returnUrl" value="@returnUrl" />
-            @foreach (var (name, label, any, values) in choices)
+            @foreach (var choice in choices)
             {
                 <div>
-                    <label class="form-label" for="order-@name">@label</label>
-                    <select class="form-select form-select-sm" id="order-@name" name="@name">
-                        <option value="">@any</option>
-                        @foreach (var value in values)
-                        {
-                            <option value="@value">@AdminUi.Label(value)</option>
-                        }
-                    </select>
+                    <partial name="~/Areas/Admin/Views/Shared/_MultiSelect.cshtml" model="choice" />
                 </div>
             }
+            <div class="order-add-count">
+                <label class="form-label" for="order-count">Count</label>
+                <input class="form-control form-control-sm" type="number" id="order-count" name="count" min="1" max="@ParticipantAdminService.MaxStepCount" step="1"
+                       placeholder="No count" inputmode="numeric" />
+            </div>
             <div class="order-add-button">
                 <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add as step @(steps.Count + 1)</button>
             </div>
         </form>
-        <p class="muted small mt-2 mb-0">You can also add a combination from the table below.</p>
+        <p class="muted small mt-2 mb-0">
+            Tick one or more values in any of the three lists; a list left at "Any" doesn't restrict the step. Only images they complete after a step is added
+            count towards it, and each image counts towards one step only. You can also add a combination from the table below and set its count here.
+        </p>
     </div>
 </section>

@@ -63,10 +63,17 @@ public class MedDataRepository : IMedDataRepository
             ? image.LockedByStudentUserId == null
             : image.LockedByUserId == null && !context.ImageSkips.Any(skip => skip.MedDataId == image.Id && skip.UserId == userId));
         // The order the study team set for this participant comes first, step by step, always within their own selection.
+        // A step with a count is passed over once they have completed that many images in it.
         if (assigned == null)
         {
-            foreach (var step in await context.ParticipantPriorities.AsNoTracking().Where(priority => priority.UserId == userId)
-                         .OrderBy(priority => priority.Position).ThenBy(priority => priority.Id).ToListAsync())
+            var steps = await context.ParticipantPriorities.AsNoTracking().Where(priority => priority.UserId == userId)
+                .OrderBy(priority => priority.Position).ThenBy(priority => priority.Id).ToListAsync();
+            var credit = steps.Any(step => step.Count != null)
+                ? ParticipantPriority.Credit(steps, await ImageOrderProgress.CompletedAsync(context, isStudent
+                    ? await context.Users.Where(user => user.Id == userId).Select(user => user.Email).SingleOrDefaultAsync()
+                    : ownerEmail, isStudent))
+                : [];
+            foreach (var step in steps.Where(step => !step.Reached(credit)))
             {
                 assigned = await MatchingStep(free, step).OrderBy(image => image.Id).FirstOrDefaultAsync();
                 if (assigned != null) break;
@@ -690,15 +697,15 @@ public class MedDataRepository : IMedDataRepository
         return query;
     }
 
-    /// <summary>The images one step of a participant's order covers; a blank value matches any value.</summary>
+    /// <summary>The images one step of a participant's order covers: any of its values per category; a blank category matches any value.</summary>
     public static IQueryable<MedData> MatchingStep(IQueryable<MedData> query, ParticipantPriority step)
     {
-        if (ParticipantPriority.Clean(step.Modality) is { } modality)
-            query = query.Where(image => image.Modality != null && image.Modality.Trim().ToLower() == modality);
-        if (ParticipantPriority.Clean(step.Speciality) is { } speciality)
-            query = query.Where(image => image.Speciality != null && image.Speciality.Trim().ToLower() == speciality);
-        if (ParticipantPriority.Clean(step.BodyRegion) is { } bodyRegion)
-            query = query.Where(image => image.BodyRegion != null && image.BodyRegion.Trim().ToLower() == bodyRegion);
+        if (step.Modalities is { Length: > 0 } modalities)
+            query = query.Where(image => image.Modality != null && modalities.Contains(image.Modality.Trim().ToLower()));
+        if (step.Specialities is { Length: > 0 } specialities)
+            query = query.Where(image => image.Speciality != null && specialities.Contains(image.Speciality.Trim().ToLower()));
+        if (step.BodyRegions is { Length: > 0 } bodyRegions)
+            query = query.Where(image => image.BodyRegion != null && bodyRegions.Contains(image.BodyRegion.Trim().ToLower()));
         return query;
     }
 

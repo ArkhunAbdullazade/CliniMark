@@ -4,6 +4,17 @@ What changed in CliniMark and why, newest first. Git holds every line of every c
 
 Database changes are in `src/CliniMark.Presentation/Migrations`, and each release that changes the database has a script in `deployment/`.
 
+## 2026-12-25: a number of images per step of the image order
+
+At the study lead's request, each step of a participant's image order can say how many images they should annotate in it, for example "200 brain MRIs, then 200 gastroenterology CTs, then 300 histopathology ultrasound images of the chest".
+
+- **Count.** A new box next to the three lists when adding a step, and on every step to change it later (blank means no count). A step with a count hands over to the next step once the participant has completed that many images in it; a step without a count lasts until nothing is left in it, as before. When every step is done, they continue with the rest of their selection as usual.
+- **Several values per category, any combination.** Modality, Speciality and Body region each take several values when adding a step (tick boxes, as on the Images page). Any one, two or all three may be chosen; a list left at "Any" doesn't restrict the step.
+- **How images count.** Only images the participant completes (every term answered) after the step was added count towards it, and each image counts once, towards the first step in the order that it fits and that hasn't reached its count. The participant page shows each step's progress ("37 of 200 done · 163 to go"), how many images are still left for them there, and which step their next new image comes from. The claim of their next image uses the same count.
+- The same combination may appear twice only when at least one of them has a count ("100 brain MRIs, then 50 CTs, then 100 more brain MRIs"). Adding, changing the count of, moving and removing steps are all in the admin log.
+
+Database script: `deployment/release-2026-12-25b-migrations.sql` (adds the nullable `Count` column to `ParticipantPriorities`; existing steps keep no count; nothing is removed or rewritten).
+
 ## 2026-12-25: Medical terms page, and students on a page of their own
 
 - **Medical terms (new menu entry).** Every distinct medical term of the images in the study, counted once however many images list it (case and surrounding spaces ignored). The top of the page gives the number of unique terms matching the filters, how many are annotated (a specialist answered the term on at least one of its images), how many are not annotated yet, how many are annotated on all their images, and how many term–image pairs are answered. Speciality, modality and body region take several values each, as on the Images page; the list can also be narrowed to terms not annotated yet, annotated on some or on all of their images, searched, and ordered by most images, most still to annotate, or A to Z. Each row shows the term's images, how many are answered (outlined, Not visible, Uncertain, each image counted once) and how many are left, and links to the images listing it.

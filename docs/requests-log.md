@@ -554,3 +554,12 @@ Decisions: every Images filter takes several values, applied when its list close
 
 Decisions: a term is the keyword text with case and surrounding spaces ignored, taken from images in the study with a link; it counts as annotated on an image once any specialist answered it there (complete set or not), and as annotated overall once that happened on at least one of its images; the page's filters work like the Images page's, plus a status filter, search and three orders. Students: one Students page holds students' progress, the students, their activity, locks, saved groups (with download) and each image's student side; every other page shows specialists only; the results archive keeps every table. Released straight to live with the earlier five additions, as asked. (The backup question was answered in the conversation; no app change.)
 
+**2026-12-25, evening** (after the Medical terms and Students pages above)
+
+> in the prioritization section, Image Order, within each participants page, add "Count" for typing the number of images I want a participant to annotate for selected filters (there is requirement to select something in all 3 filter categories, any selection combination must be accepted, also with a multiple choice option available for each filter category). 
+>
+> Here the idea is, again, that I state in Steps how many and what kind of images I want a clinician to annotate first, then second, then third, etc. E.g. begin with 200 MRI of Brain, then 200 CTs in Gastroentology, then 300 Ultrasound images in Thorax in Histopathology, etc. 
+>
+> Go live directly with this
+
+Decisions: read as "no requirement to select something in all 3 categories" (the examples name one, two or three), so any combination of at least one value is accepted, with several values per category; Count is optional (blank keeps a step until nothing is left in it) and can be changed on each step later; a step's count is met by images the participant completes after the step was added, each image counting once towards the first step it fits that hasn't reached its count; released directly to the live site as asked.

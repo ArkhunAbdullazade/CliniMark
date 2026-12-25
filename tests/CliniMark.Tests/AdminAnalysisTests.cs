@@ -109,10 +109,10 @@ public sealed class AdminAnalysisTests
     public async Task NewImagesFollowTheOrderTheStudyTeamSetWithinTheParticipantsSelection()
     {
         await using var db = await Fixture.CreateAsync();
-        Assert.True((await db.Service.AddPriorityAsync(db.First.Id, "MRI", "Neurology", "Spine", "admin-id")).Released);
-        Assert.True((await db.Service.AddPriorityAsync(db.First.Id, "mri", null, "", "admin-id")).Released);
+        Assert.True((await db.Service.AddPriorityAsync(db.First.Id, ["MRI"], ["Neurology"], ["Spine"], null, "admin-id")).Released);
+        Assert.True((await db.Service.AddPriorityAsync(db.First.Id, ["mri"], [null], [""], null, "admin-id")).Released);
         // X-ray is outside their selection, so this step never gives them anything.
-        Assert.True((await db.Service.AddPriorityAsync(db.First.Id, "x-ray", null, null, "admin-id")).Released);
+        Assert.True((await db.Service.AddPriorityAsync(db.First.Id, ["x-ray"], [null], [null], null, "admin-id")).Released);
 
         var steps = await db.Queries.GetPrioritiesAsync(await db.PersonAsync(db.First));
         Assert.Equal([(1, 1, true), (2, 3, true), (3, 0, false)], steps.Select(step => (step.Position, step.LeftForThem, step.InTheirSelection)));
@@ -136,7 +136,7 @@ public sealed class AdminAnalysisTests
     {
         await using var db = await Fixture.CreateAsync();
         Assert.Equal(1, (await db.AssignAsync(db.First)).MedData!.Id);
-        Assert.True((await db.Service.AddPriorityAsync(db.First.Id, "mri", "neurology", "brain", "admin-id")).Released);
+        Assert.True((await db.Service.AddPriorityAsync(db.First.Id, ["mri"], ["neurology"], ["brain"], null, "admin-id")).Released);
         Assert.Equal(1, (await db.AssignAsync(db.First)).MedData!.Id);
         await db.SetAsync(1, done => { done.IsAnnotated = true; done.LockedByUserId = null; done.LockedAt = null; });
         Assert.Equal(4, (await db.AssignAsync(db.First)).MedData!.Id);
@@ -147,12 +147,12 @@ public sealed class AdminAnalysisTests
     {
         await using var db = await Fixture.CreateAsync();
         foreach (var modality in new[] { "ct", "mri", "x-ray" })
-            Assert.True((await db.Service.AddPriorityAsync(db.First.Id, modality, null, null, "admin-id")).Released);
-        Assert.False((await db.Service.AddPriorityAsync(db.First.Id, "CT", "", null, "admin-id")).Released);
-        Assert.False((await db.Service.AddPriorityAsync(db.First.Id, null, " ", null, "admin-id")).Released);
+            Assert.True((await db.Service.AddPriorityAsync(db.First.Id, [modality], [null], [null], null, "admin-id")).Released);
+        Assert.False((await db.Service.AddPriorityAsync(db.First.Id, ["CT"], [""], [null], null, "admin-id")).Released);
+        Assert.False((await db.Service.AddPriorityAsync(db.First.Id, [null], [" "], [null], null, "admin-id")).Released);
 
-        async Task<List<string?>> Order() => (await db.Queries.GetPrioritiesAsync(await db.PersonAsync(db.First))).Select(step => step.Modality).ToList();
-        var ids = (await db.Queries.GetPrioritiesAsync(await db.PersonAsync(db.First))).ToDictionary(step => step.Modality!, step => step.Id);
+        async Task<List<string?>> Order() => (await db.Queries.GetPrioritiesAsync(await db.PersonAsync(db.First))).Select(step => step.Modalities.SingleOrDefault()).ToList();
+        var ids = (await db.Queries.GetPrioritiesAsync(await db.PersonAsync(db.First))).ToDictionary(step => step.Modalities.Single(), step => step.Id);
 
         Assert.True((await db.Service.ChangePriorityAsync(db.First.Id, ids["x-ray"], "up", "admin-id")).Released);
         Assert.Equal(["ct", "x-ray", "mri"], await Order());
@@ -172,6 +172,85 @@ public sealed class AdminAnalysisTests
     }
 
     [Fact]
+    public async Task AStepWithACountHandsOverToTheNextStepOnceThatManyImagesAreCompleted()
+    {
+        await using var db = await Fixture.CreateAsync();
+        // 1 brain MRI, then 2 CTs, then neurology MRIs of the spine or brain (several values, no count).
+        Assert.True((await db.Service.AddPriorityAsync(db.First.Id, ["MRI"], null, ["brain"], 1, "admin-id")).Released);
+        Assert.True((await db.Service.AddPriorityAsync(db.First.Id, ["ct"], [], null, 2, "admin-id")).Released);
+        Assert.True((await db.Service.AddPriorityAsync(db.First.Id, ["mri"], ["neurology"], ["spine", "Brain", "spine"], null, "admin-id")).Released);
+        var stored = await db.Context.ParticipantPriorities.AsNoTracking().OrderBy(step => step.Position).ToListAsync();
+        Assert.Equal(("mri", "neurology", "brain,spine", (int?)null), (stored[2].Modality, stored[2].Speciality, stored[2].BodyRegion, stored[2].Count));
+
+        async Task<int> CompleteNextAsync()
+        {
+            var image = (await db.AssignAsync(db.First)).MedData!;
+            foreach (var term in await db.Context.MedDataKeywords.Where(keyword => keyword.MedDataId == image.Id).Select(keyword => keyword.Keyword!).ToListAsync())
+                await db.AnswerAsync(db.First, image.Id, term);
+            await db.SetAsync(image.Id, done => { done.IsAnnotated = true; done.LockedByUserId = null; done.LockedAt = null; });
+            return image.Id;
+        }
+
+        Assert.Equal(4, await CompleteNextAsync());
+        var steps = await db.Queries.GetPrioritiesAsync(await db.PersonAsync(db.First));
+        Assert.Equal([(1, true, false), (0, false, true), (0, false, false)], steps.Select(step => (step.Done, step.Reached, step.Current)));
+        Assert.Equal(1, await CompleteNextAsync());
+        Assert.Equal(2, await CompleteNextAsync());
+        // Both counts reached: the third step gives the lowest neurology MRI left, the brain one.
+        Assert.Equal(5, (await db.AssignAsync(db.First)).MedData!.Id);
+        steps = await db.Queries.GetPrioritiesAsync(await db.PersonAsync(db.First));
+        Assert.Equal(new (int, int?, int)[] { (1, 0, 1), (2, 0, 1), (0, null, 2) }, steps.Select(step => (step.Done, step.StillToDo, step.LeftForThem)));
+        Assert.True(steps[2].Current);
+
+        // Raising a count reopens its step; work done before a step was added never counts towards it.
+        Assert.True((await db.Service.ChangePriorityAsync(db.First.Id, steps[1].Id, "count", "admin-id", count: 3)).Released);
+        Assert.True((await db.Service.AddPriorityAsync(db.First.Id, ["ct"], null, null, 5, "admin-id")).Released);
+        steps = await db.Queries.GetPrioritiesAsync(await db.PersonAsync(db.First));
+        Assert.Equal(new (int, int?)[] { (1, 0), (2, 1), (0, null), (0, 5) }, steps.Select(step => (step.Done, step.StillToDo)));
+        Assert.True(steps[1].Current);
+        // Once the brain MRI they have open is done, their next new image is the last CT.
+        await db.SetAsync(5, done => { done.IsAnnotated = true; done.LockedByUserId = null; done.LockedAt = null; });
+        Assert.Equal(3, (await db.AssignAsync(db.First)).MedData!.Id);
+
+        // Counts must be whole numbers from 1; the same images twice are fine only with a count.
+        Assert.False((await db.Service.ChangePriorityAsync(db.First.Id, steps[1].Id, "count", "admin-id", count: 0)).Released);
+        Assert.False((await db.Service.ChangePriorityAsync(db.First.Id, steps[1].Id, "count", "admin-id", count: 3)).Released);
+        Assert.False((await db.Service.AddPriorityAsync(db.First.Id, ["ct"], null, null, ParticipantAdminService.MaxStepCount + 1, "admin-id")).Released);
+        Assert.False((await db.Service.AddPriorityAsync(db.First.Id, ["mri"], ["neurology"], ["brain", "spine"], null, "admin-id")).Released);
+        Assert.True((await db.Service.AddPriorityAsync(db.First.Id, ["mri"], ["neurology"], ["brain", "spine"], 10, "admin-id")).Released);
+        Assert.True((await db.Service.ChangePriorityAsync(db.First.Id, steps[1].Id, "count", "admin-id", count: null)).Released);
+        Assert.Null((await db.Context.ParticipantPriorities.AsNoTracking().SingleAsync(step => step.Id == steps[1].Id)).Count);
+        Assert.Equal(2, await db.Context.AdminActions.CountAsync(action => action.Action == "change-image-order-count"));
+    }
+
+    [Fact]
+    public void EachCompletedImageCountsOnceTowardsTheFirstOpenStepItFitsThatExistedWhenItWasCompleted()
+    {
+        var start = new DateTime(2026, 12, 25, 12, 0, 0, DateTimeKind.Utc);
+        var steps = new List<ParticipantPriority>
+        {
+            new() { Id = 1, Modality = "mri", BodyRegion = "brain", Count = 1, CreatedAt = start },
+            new() { Id = 2, Modality = "mri,ct", CreatedAt = start },
+            new() { Id = 3, BodyRegion = "brain", Count = 5, CreatedAt = start },
+            new() { Id = 4, Modality = "ct", Count = 2, CreatedAt = start.AddHours(2) }
+        };
+        var completed = new[]
+        {
+            new CompletedImage(10, "MRI", "Neurology", "Brain", start.AddMinutes(-5)), // before any step: never counts
+            new CompletedImage(11, "MRI", "Neurology", "Brain", start.AddMinutes(5)),  // step 1
+            new CompletedImage(12, "MRI", "Neurology", "Brain", start.AddMinutes(6)),  // step 1 is full, so step 2
+            new CompletedImage(13, "X-ray", "Orthopedics", "Brain", start.AddMinutes(7)), // only step 3 fits
+            new CompletedImage(14, "CT", "Cardiology", "Chest", start.AddHours(1)),   // step 2 (step 4 didn't exist yet)
+            new CompletedImage(15, "CT", "Cardiology", "Chest", start.AddHours(3))    // step 2 still comes first: it has no count
+        };
+        Assert.Equal(new Dictionary<int, int> { [1] = 1, [2] = 3, [3] = 1, [4] = 0 }, ParticipantPriority.Credit(steps, completed));
+        Assert.True(steps[0].Fits(" mri ", "anything", "BRAIN"));
+        Assert.False(steps[0].Fits("mri", null, null));
+        Assert.Equal("brain,spine", ParticipantPriority.Join(["Spine", " brain", "", null, "spine,brain"]));
+        Assert.Null(ParticipantPriority.Join([" ", null]));
+    }
+
+    [Fact]
     public async Task RemovingAParticipantMovesEverythingTheySavedToTheChosenParticipantAndHidesThem()
     {
         await using var db = await Fixture.CreateAsync();
@@ -187,7 +266,7 @@ public sealed class AdminAnalysisTests
         db.Context.ImageComments.Add(new ImageComment { MedDataId = 4, UserId = db.First.Id, Text = "clear", CreatedAt = now, UpdatedAt = now });
         db.Context.ImageTimes.Add(new ImageTime { ViewId = Guid.NewGuid(), UserId = db.First.Id, MedDataId = 4, Seconds = 90, StartedAt = now, LastAt = now });
         await db.Context.SaveChangesAsync();
-        Assert.True((await db.Service.AddPriorityAsync(db.First.Id, "mri", null, null, "admin-id")).Released);
+        Assert.True((await db.Service.AddPriorityAsync(db.First.Id, ["mri"], [null], [null], null, "admin-id")).Released);
         var secondCode = (await db.PersonAsync(db.Second)).Code;
 
         var result = await db.Service.RemoveAsync(db.First.Id, db.Second.Id, "admin-id");

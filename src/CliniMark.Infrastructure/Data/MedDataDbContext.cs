@@ -81,5 +81,7 @@ public class MedDataDbContext : IdentityDbContext<User, IdentityRole, string>
         modelBuilder.Entity<ImageTime>().HasIndex(time => new { time.UserId, time.MedDataId });
         modelBuilder.Entity<ParticipantPriority>().HasIndex(priority => new { priority.UserId, priority.Position });
         modelBuilder.Entity<ParticipantPriority>().Property(priority => priority.UserId).HasMaxLength(450);
+        modelBuilder.Entity<ParticipantPriority>().Ignore(priority => priority.Modalities).Ignore(priority => priority.Specialities)
+            .Ignore(priority => priority.BodyRegions);
     }
 }

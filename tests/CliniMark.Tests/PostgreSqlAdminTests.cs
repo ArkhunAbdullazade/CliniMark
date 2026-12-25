@@ -186,7 +186,7 @@ public sealed class PostgreSqlAdminTests
 
             // First's order puts brain MRIs first, although the CT images have lower ids.
             var participants = new ParticipantAdminService(context, users);
-            Assert.True((await participants.AddPriorityAsync(first.Id, "mri", "neurology", "brain", "admin")).Released);
+            Assert.True((await participants.AddPriorityAsync(first.Id, ["mri"], ["neurology", "orthopedics"], ["brain"], 1, "admin")).Released);
             var repository = new MedDataRepository(context);
             var (given, _) = await repository.GetNthMedDataBySpecialityAndPositionAsync(first.Speciality, "professional", first.BodyRegion, first.ImageModality, first.Id);
             Assert.Equal(3, given!.Id);
@@ -206,7 +206,9 @@ public sealed class PostgreSqlAdminTests
             var breakdown = await queries.GetParticipantBreakdownAsync(detail, null, null, null);
             // Every term of image 3 is answered, so it counts as completed by them and no longer as waiting.
             Assert.Equal((2, 1, 3), (breakdown.Rows.Count, breakdown.DoneByThem, breakdown.RemainingForThem));
-            Assert.Single(await queries.GetPrioritiesAsync(detail.Row.Person));
+            // Image 3 completes the step's count of one, counted on PostgreSQL exactly as the claim counts it.
+            var step = Assert.Single(await queries.GetPrioritiesAsync(detail.Row.Person));
+            Assert.Equal(((int?)1, 1, true, false), (step.Count, step.Done, step.Reached, step.Current));
 
             // Removing first moves their answer and their unfinished image to second.
             Assert.True((await participants.RemoveAsync(first.Id, second.Id, "admin")).Released);

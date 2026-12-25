@@ -642,6 +642,9 @@ namespace CliniMark.Presentation.Migrations
                     b.Property<string>("BodyRegion")
                         .HasColumnType("text");
 
+                    b.Property<int?>("Count")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 

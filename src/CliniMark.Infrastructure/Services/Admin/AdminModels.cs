@@ -199,8 +199,17 @@ public sealed record TermSummary(int Terms, int Annotated, int FullyAnnotated, i
     public int NotYet => Terms - Annotated;
 }
 
-/// <summary>One step of a participant's image order, with the images still waiting for them there.</summary>
-public sealed record PriorityRow(int Id, int Position, string? Modality, string? Speciality, string? BodyRegion, int LeftForThem, bool InTheirSelection);
+/// <summary>
+/// One step of a participant's image order: its values per category (empty = any), how many images it asks for (null =
+/// no count), how many they completed in it so far, the images still waiting for them there, and whether their next new
+/// image comes from it.
+/// </summary>
+public sealed record PriorityRow(int Id, int Position, string[] Modalities, string[] Specialities, string[] BodyRegions, int? Count, int Done,
+    int LeftForThem, bool InTheirSelection, bool Current)
+{
+    public bool Reached => Count is { } count && Done >= count;
+    public int? StillToDo => Count is { } count ? Math.Max(0, count - Done) : null;
+}
 
 public sealed record ImageRow(
     int Id, string? Pmcid, string? ImageUrl, string? Speciality, string? Modality, string? BodyRegion, string? Diagnosis,

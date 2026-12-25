@@ -50,22 +50,45 @@ public class ParticipantsController(AdminQueryService queries, AssignmentAdminSe
             people.Where(other => other.Id != person.Id && other.Role == person.Role).OrderBy(other => other.DisplayName).ToList()));
     }
 
-    /// <summary>Adds a combination to the end of the participant's image order.</summary>
+    /// <summary>Adds a step (any values per category, and optionally a count of images) to the end of the participant's image order.</summary>
     [HttpPost]
-    public async Task<IActionResult> AddPriority(string id, string? modality, string? speciality, string? bodyRegion, string? returnUrl, CancellationToken cancellationToken)
+    public async Task<IActionResult> AddPriority(string id, [FromForm] string[]? modality, [FromForm] string[]? speciality, [FromForm] string[]? bodyRegion,
+        string? count, string? returnUrl, CancellationToken cancellationToken)
     {
-        var result = await participants.AddPriorityAsync(id, modality, speciality, bodyRegion, AdminId, cancellationToken, AdminUi.Label);
+        if (!TryCount(count, out var images))
+        {
+            Flash("The count must be a whole number, or blank for no count.", false);
+            return BackToOrder(id, returnUrl);
+        }
+        var result = await participants.AddPriorityAsync(id, modality, speciality, bodyRegion, images, AdminId, cancellationToken, AdminUi.Label);
         Flash(result.Message, result.Released);
         return BackToOrder(id, returnUrl);
     }
 
-    /// <summary>Moves a step of the image order up or down, or removes it.</summary>
+    /// <summary>Moves a step of the image order up or down, removes it, or ("count") sets how many images it asks for.</summary>
     [HttpPost]
-    public async Task<IActionResult> ChangePriority(string id, int step, string? change, string? returnUrl, CancellationToken cancellationToken)
+    public async Task<IActionResult> ChangePriority(string id, int step, string? change, string? count, string? returnUrl, CancellationToken cancellationToken)
     {
-        var result = await participants.ChangePriorityAsync(id, step, change ?? "", AdminId, cancellationToken, AdminUi.Label);
+        if (change == "count" && !TryCount(count, out _))
+        {
+            Flash("The count must be a whole number, or blank for no count.", false);
+            return BackToOrder(id, returnUrl);
+        }
+        TryCount(count, out var images);
+        var result = await participants.ChangePriorityAsync(id, step, change ?? "", AdminId, cancellationToken, AdminUi.Label, images);
         Flash(result.Message, result.Released);
         return BackToOrder(id, returnUrl);
+    }
+
+    // Blank means no count; anything else must be a whole number (the service checks the range).
+    private static bool TryCount(string? text, out int? count)
+    {
+        count = null;
+        if (string.IsNullOrWhiteSpace(text)) return true;
+        var digits = text.Trim().Replace(",", "").Replace(" ", "");
+        if (!int.TryParse(digits, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var value)) return false;
+        count = value;
+        return true;
     }
 
     private IActionResult BackToOrder(string id, string? returnUrl) =>

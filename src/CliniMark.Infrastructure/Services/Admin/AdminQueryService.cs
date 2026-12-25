@@ -1,5 +1,6 @@
 using CliniMark.Core.Models;
 using CliniMark.Infrastructure.Data;
+using CliniMark.Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
@@ -603,24 +604,37 @@ public sealed class AdminQueryService
         return new ParticipantBreakdown(theirs, modalities, specialities, bodyRegions, rows);
     }
 
-    /// <summary>The order the study team set for a participant's images, with what each step still holds for them.</summary>
+    /// <summary>
+    /// The order the study team set for a participant's images, with how far they are in each step and what each step
+    /// still holds for them. Counted exactly as the claim of their next image counts (<see cref="ParticipantPriority.Credit"/>).
+    /// </summary>
     public async Task<IReadOnlyList<PriorityRow>> GetPrioritiesAsync(Person person, CancellationToken cancellationToken = default)
     {
         var steps = await context.ParticipantPriorities.AsNoTracking().Where(step => step.UserId == person.Id)
             .OrderBy(step => step.Position).ThenBy(step => step.Id).ToListAsync(cancellationToken);
         if (steps.Count == 0) return [];
+        var credit = ParticipantPriority.Credit(steps, await ImageOrderProgress.CompletedAsync(context, person.Email, person.IsStudent, cancellationToken));
         var skipped = await SkippedAsync(person, cancellationToken);
         var open = (await ImageFactsAsync(cancellationToken))
             .Where(image => image.EligibleFor(person.IsStudent) && image.Matches(person) && image.OpenFor(person, skipped)).ToList();
-        return steps.Select((step, index) => new PriorityRow(step.Id, index + 1, step.Modality, step.Speciality, step.BodyRegion,
-            person.HasAccess ? open.Count(image => image.Fits(step)) : 0, Overlaps(step, person.Filters))).ToList();
+        var current = false;
+        return steps.Select((step, index) =>
+        {
+            var left = person.HasAccess ? open.Count(image => step.Fits(image.Modality, image.Speciality, image.BodyRegion)) : 0;
+            var inSelection = Overlaps(step, person.Filters);
+            var isCurrent = !current && person.HasAccess && inSelection && left > 0 && !step.Reached(credit);
+            current |= isCurrent;
+            return new PriorityRow(step.Id, index + 1, step.Modalities, step.Specialities, step.BodyRegions, step.Count,
+                credit.GetValueOrDefault(step.Id), left, inSelection, isCurrent);
+        }).ToList();
     }
 
-    // A step can only give images within the participant's own selection: each value it names must be one they chose.
+    // A step can only give images within the participant's own selection: in each category it names, at least one value
+    // must be one they chose.
     private static bool Overlaps(ParticipantPriority step, ImageSelectionFilters filters) => filters.HasSelection
-        && (step.Modality == null || filters.Modalities.Length == 0 || filters.Modalities.Contains(step.Modality))
-        && (step.Speciality == null || filters.Specialities.Length == 0 || filters.Specialities.Contains(step.Speciality))
-        && (step.BodyRegion == null || filters.BodyRegions.Length == 0 || filters.BodyRegions.Contains(step.BodyRegion));
+        && Shares(step.Modalities, filters.Modalities) && Shares(step.Specialities, filters.Specialities) && Shares(step.BodyRegions, filters.BodyRegions);
+
+    private static bool Shares(string[] step, string[] theirs) => step.Length == 0 || theirs.Length == 0 || step.Intersect(theirs).Any();
 
     private async Task<HashSet<int>> SkippedAsync(Person person, CancellationToken cancellationToken) => person.IsStudent ? []
         : (await context.ImageSkips.AsNoTracking().Where(skip => skip.UserId == person.Id).Select(skip => skip.MedDataId)
@@ -902,7 +916,5 @@ public sealed class AdminQueryService
         public bool OpenFor(Person person, HashSet<int> skipped) => !DoneFor(person.IsStudent)
             && (HolderFor(person.IsStudent) == null || HolderFor(person.IsStudent) == person.Id) && !skipped.Contains(Id);
 
-        public bool Fits(ParticipantPriority step) => (step.Modality == null || step.Modality == Modality)
-            && (step.Speciality == null || step.Speciality == Speciality) && (step.BodyRegion == null || step.BodyRegion == BodyRegion);
     }
 }

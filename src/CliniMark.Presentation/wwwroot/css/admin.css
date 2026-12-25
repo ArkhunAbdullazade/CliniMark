@@ -319,17 +319,25 @@ tr.focus td { background: var(--cardinal-tint); }
 
 /* Participant page: image order, images by category, removal. */
 .order-list { display: grid; gap: .45rem; margin: 0 0 1rem; padding: 0; list-style: none; }
-.order-step { display: flex; align-items: center; gap: .75rem; padding: .5rem .65rem; border: 1px solid var(--line); border-radius: var(--radius-control); }
+.order-step { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; padding: .5rem .65rem; border: 1px solid var(--line); border-radius: var(--radius-control); }
 .order-step.is-skipped { background: var(--paper); }
 .order-number { flex: 0 0 auto; width: 1.8rem; height: 1.8rem; color: #fff; background: var(--series-specialist); border-radius: 50%; font-weight: 700; line-height: 1.8rem; text-align: center; }
 .order-step.is-skipped .order-number { background: #9aa8b0; }
-.order-what { flex: 1 1 auto; min-width: 0; }
+.order-what { flex: 1 1 18rem; min-width: 0; }
 .order-name { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
-.order-sub { color: var(--muted); font-size: .86rem; }
-.order-actions { display: flex; flex: 0 0 auto; gap: .3rem; }
+.order-sub { display: flex; flex-wrap: wrap; gap: 0 .5rem; color: var(--muted); font-size: .86rem; }
+.order-step.is-current { border-color: var(--series-specialist); box-shadow: inset 3px 0 0 var(--series-specialist); }
+.order-count { display: inline-block; margin-right: .35rem; padding: 0 .45rem; color: var(--series-specialist); background: var(--paper); border: 1px solid var(--line); border-radius: 999px; font-size: .86rem; white-space: nowrap; }
+.order-progress { height: 4px; margin-top: .35rem; overflow: hidden; background: var(--line-soft); border-radius: 2px; }
+.order-progress > span { display: block; height: 100%; background: var(--series-specialist); }
+.order-step.is-skipped .order-progress > span { background: #9aa8b0; }
+.order-actions { display: flex; flex: 0 0 auto; align-items: center; gap: .3rem; margin-left: auto; }
+.order-count-form { display: flex; gap: .3rem; margin-right: .35rem; }
+.order-count-form .form-control { width: 6.5rem; }
 .order-add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .6rem .75rem; }
 .order-add > div { flex: 1 1 11rem; min-width: 0; }
 .order-add > .order-add-button { flex: 0 0 auto; }
+.order-add > .order-add-count { flex: 0 1 7.5rem; }
 .order-add .form-label { margin-bottom: .2rem; color: var(--muted); font-size: .86rem; font-weight: 600; }
 .breakdown-totals { display: flex; flex-wrap: wrap; gap: .4rem 1.75rem; padding: .85rem 1.25rem; border-bottom: 1px solid var(--line); }
 .breakdown-value { color: var(--ink); font-size: 1.35rem; font-weight: 600; font-variant-numeric: tabular-nums; }
