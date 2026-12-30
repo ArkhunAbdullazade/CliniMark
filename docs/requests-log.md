@@ -563,3 +563,22 @@ Decisions: a term is the keyword text with case and surrounding spaces ignored, 
 > Go live directly with this
 
 Decisions: read as "no requirement to select something in all 3 categories" (the examples name one, two or three), so any combination of at least one value is accepted, with several values per category; Count is optional (blank keeps a step until nothing is left in it) and can be changed on each step later; a step's count is met by images the participant completes after the step was added, each image counting once towards the first step it fits that hasn't reached its count; released directly to the live site as asked.
+
+**2026-12-30**
+
+> 1. delete Whole Body as an option in Body Region category, and all images related to this category. 
+> 2. delete this part from the main Overview page "Things to check
+> Gaps that would leave images or people without work
+>
+> 4578 open specialist images match no specialist's selections, so nobody will be offered them"
+>
+> 3. on the Overview page, enlist all category terms in the alphabetic order. In general, in all the pages on Admin portal, wherever terms are enlisted in the selected, always enlist them in the alphabetic order, so that it is quick to find what I want. Tell me all the places where exactly you modified this, once you do. 
+> 4. place Participants page right after Overview, the second in the left menu. The rest follow as it is now. 
+> 5. on Images and Medical Terms pages, when I select filters and then click on any of the images, I don't have an option to move to the next or previous image in the list. Currently I have to exit, reselect same filters, and click on another image. I wanna have an option similar to one we have for participant annotated images- move to next or previous image. 
+> 6. delete entire Obstetrics/Gynecology category from Specialties, including still Open images in this category. We will not consider it for our research. 
+> 7. I want you to do thorough analysis of our current list of subcategories within categories of Speciality, Modality and Body Region, with the following question addressed: based on our images, do we have comprehensive list of subcategories, or should we expand it to more specific subcategories? If latter, then what kind of subcategories could we add, and why those? 
+> 8. I also wanna brainstorm with you on what kind of statistics and information in general makes sense or would be useful or interesting to share with clinicians who are already working on the project? I don't wanna give them access to my Admin page, but I am open to sharing statistics and some useful info with them about the progress and plans. 
+> 9. for every participant, I always wanna see on their page how many medical terms they successfully annotated, how many "Not Visible/Abstract", how many "Uncertain", how many "Skip the case" skipped. Also , for all the images a participant worked on, I also wanna have filters to select what I exactly want analyze further, similar to how it is on Images page. 
+> 10. on the Medical Terms page, we must add an option "Not Visible/Abstract", and "Uncertain", as it is in our annotation platform. Participants select these options at times, and I wanna be able to see what medical terms fell under these categories.
+
+Decisions: "delete" images = take them out of the study as "Remove from study" does (saved answers kept, reversible per image), by a reviewed data script; participants' selections left as they are; the whole "Things to check" card removed; A to Z by the name shown for every list of category values and the Medical terms table by default, while the Analysis page keeps its ranking (its purpose); the image page's Previous/Next follow the list it was opened from, with that list's filters; a participant's answer counts are their current saved answers by button plus the cases they skipped, and skipped cases join Images worked on; items 7 and 8 answered in writing, not built. Test site first.

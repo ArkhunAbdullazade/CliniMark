@@ -5,6 +5,10 @@
     var q = Model.Query;
     var summary = Model.Summary;
     var specialistOptions = new List<(string, string)> { ("open", "Open"), ("in-progress", "In progress"), ("partial", "Has saved answers, not done"), ("done", "Done"), ("removed", "Removed from study") };
+    var answerOptions = new List<(string, string)> { (Answers.Outlined, "Outlined (saved)"), (Answers.NotVisible, "Not visible / Abstract"), (Answers.Uncertain, "Uncertain") };
+    // Each image opens with this list's filters, so its page can step through the list with Previous and Next.
+    var listQuery = AdminUi.With(Context.Request, "list", CliniMark.Presentation.Areas.Admin.Controllers.ImagesController.ListImages, path: "");
+    string Open(int id) => Url.Action("Details", new { id }) + listQuery;
 }
 
 <section class="admin-card">
@@ -37,6 +41,18 @@
         <partial name="_MultiSelect" model='MultiSelectModel.For("modality", "Modality", Model.Categories.Modalities, q.Modality)' />
         <partial name="_MultiSelect" model='MultiSelectModel.For("bodyRegion", "Body region", Model.Categories.BodyRegions, q.BodyRegion)' />
         <partial name="_MultiSelect" model='new MultiSelectModel("specialistStatus", "Specialist", specialistOptions, q.SpecialistStatus.ToHashSet(), "Any")' />
+        <partial name="_MultiSelect" model='new MultiSelectModel("answer", "Answers", answerOptions, q.Answer.ToHashSet(), "Any")' />
+        @if (!string.IsNullOrWhiteSpace(q.Term))
+        {
+            @* Set by the Medical terms page: one exact term. *@
+            <div class="term-chip-wrap">
+                <span class="form-label d-block">Term</span>
+                <span class="term-chip" title="Images listing this exact term@(q.Answer.Length > 0 ? ", answered as chosen in Answers" : "")">
+                    <input type="hidden" name="term" value="@q.Term" />@q.Term
+                    <a href="@AdminUi.With(Context.Request, "term", null)" aria-label="Remove the term filter"><i class="bi bi-x-lg" aria-hidden="true"></i></a>
+                </span>
+            </div>
+        }
         <div class="filter-actions">
             <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-search"></i> Apply</button>
             <a class="btn btn-sm btn-outline-secondary" asp-action="Index">Clear</a>
@@ -66,14 +82,14 @@
                     {
                         <tr>
                             <td class="text-nowrap">
-                                <a class="fw-semibold" asp-action="Details" asp-route-id="@image.Id">#@image.Id</a>
+                                <a class="fw-semibold" href="@Open(image.Id)">#@image.Id</a>
                                 <div class="muted small">@image.Pmcid</div>
                                 @if (image.Removed) { <span class="state state-stale"><i class="bi bi-slash-circle"></i>Removed</span> }
                             </td>
                             <td>
                                 @if (!string.IsNullOrWhiteSpace(image.ImageUrl))
                                 {
-                                    <a asp-action="Details" asp-route-id="@image.Id"><img class="thumb" src="@CliniMark.Core.Services.StudyImageAddress.For(image.Id, image.ImageUrl)" alt="" loading="lazy" referrerpolicy="no-referrer" /></a>
+                                    <a href="@Open(image.Id)"><img class="thumb" src="@CliniMark.Core.Services.StudyImageAddress.For(image.Id, image.ImageUrl)" alt="" loading="lazy" referrerpolicy="no-referrer" /></a>
                                 }
                                 else
                                 {
@@ -81,7 +97,7 @@
                                 }
                             </td>
                             <td class="d-none d-sm-table-cell">
-                                <div>@AdminUi.Title(image.Speciality ?? "—")</div>
+                                <div>@AdminUi.Label(image.Speciality?.Trim().ToLowerInvariant() ?? "")</div>
                                 <div class="muted small">@image.Modality · @image.BodyRegion</div>
                             </td>
                             <td><partial name="_RoleStatus" model="(image.SpecialistDone, image.SpecialistHolder)" /></td>

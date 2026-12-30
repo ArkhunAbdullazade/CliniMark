@@ -16,8 +16,8 @@ function overview() {
   Chart.defaults = {font: {}, plugins: {legend: {labels: {}}, tooltip: {}}};
   const progress = (done, active, open) => ({done, active, open});
   const data = {activity: [], signups: [], mix: [], firstDraw: [], drawing: [],
-    categories: {Modality: [{value: 'ct', specialist: progress(5, 1, 2), student: progress(1, 0, 3)},
-      {value: 'mri', specialist: progress(1, 0, 9), student: progress(0, 0, 4)}]}};
+    categories: {Modality: [{value: 'mri', label: 'MRI', specialist: progress(1, 0, 9), student: progress(0, 0, 4)},
+      {value: 'ct', label: 'CT', specialist: progress(5, 1, 2), student: progress(1, 0, 3)}]}};
   const elements = {'overview-data': {textContent: JSON.stringify(data)}, 'category-dimension': {value: 'Modality'}, 'category-box': {style: {}}};
   const element = id => (elements[id] ||= {id, style: {}});
   const document = {documentElement: {},
@@ -38,8 +38,8 @@ test('the progress by category tooltip follows the row under the pointer', () =>
   assert.equal(category.options.interaction.mode, 'index');
   assert.equal(category.options.interaction.axis, 'y',
     'Chart.js measures along x unless told otherwise, which shows another row\'s figures');
-  assert.deepEqual(plain(category.data.labels), ['Mri', 'Ct'], 'Largest category first');
-  assert.deepEqual(plain(category.data.datasets.map(set => set.data)), [[1, 5], [0, 1], [9, 2]]);
+  assert.deepEqual(plain(category.data.labels), ['CT', 'MRI'], 'A to Z by the name shown');
+  assert.deepEqual(plain(category.data.datasets.map(set => set.data)), [[5, 1], [1, 0], [2, 9]]);
 });
 
 test('every chart that shows a whole row or column on hover measures along its category axis', () => {

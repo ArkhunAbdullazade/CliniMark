@@ -87,11 +87,12 @@ html { font-size: 14px; }
 .answer-history summary { color: var(--muted); cursor: pointer; }
 .answer-history ol { margin: .25rem 0 0; padding-left: 1.1rem; }
 
-/* Image page: Previous and Next through one participant's images (_ParticipantSteps.cshtml). */
+/* Image page: Previous and Next through the list it was opened from (_ImageSteps.cshtml). */
 .participant-steps { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; padding: .6rem 1rem; background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--series-specialist); border-radius: var(--radius); }
 .participant-steps-who { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .6rem; min-width: 0; color: var(--ink); }
 .participant-steps-who .bi { color: var(--muted); }
 .participant-steps-count { color: var(--muted); font-size: .9rem; }
+.participant-steps-back { white-space: nowrap; }
 .participant-steps-buttons { display: flex; align-items: center; gap: .75rem; }
 .participant-steps-keys { color: var(--muted); font-size: .8rem; white-space: nowrap; }
 
@@ -358,3 +359,30 @@ tr.focus td { background: var(--cardinal-tint); }
 .terms-table .term-name { max-width: 28rem; overflow-wrap: anywhere; }
 .terms-table .coverage-cell { min-width: 7rem; }
 .terms-table .coverage-cell .balance-bar { margin: 0 0 .15rem; }
+
+/* Medical terms: the answer split; Images: the term set by Medical terms */
+.term-answer-split { margin-top: .25rem; }
+.term-answer-split a { color: inherit; }
+.term-chip { display: inline-flex; align-items: center; gap: .4rem; max-width: 18rem; padding: .2rem .55rem; color: var(--cardinal); background: var(--cardinal-tint); border: 1px solid var(--cardinal-line); border-radius: 999px; font-size: .88rem; font-weight: 600; overflow-wrap: anywhere; }
+.term-chip a { color: inherit; }
+
+/* Participant page: their answers by kind, and the Images worked on filters */
+.answer-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); }
+.answer-tile { display: flex; flex-direction: column; gap: .15rem; padding: .75rem 1.1rem; color: inherit; border-right: 1px solid var(--line-soft); text-decoration: none; }
+.answer-tile:last-child { border-right: 0; }
+.answer-tile:hover { background: var(--paper); text-decoration: none; }
+.answer-tile-label { display: flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .86rem; font-weight: 600; }
+.answer-tile-value { color: var(--ink); font-size: 1.5rem; font-weight: 700; line-height: 1.2; }
+.answer-icon-outlined { color: var(--ok); }
+.answer-icon-notvisible { color: var(--series-specialist); }
+.answer-icon-uncertain { color: var(--amber); }
+.answer-icon-skipped { color: var(--cardinal); }
+.answer-mix { display: flex; justify-content: flex-end; gap: .5rem; color: var(--muted); font-size: .78rem; white-space: nowrap; }
+.answer-mix .bi { margin-right: .15rem; }
+.work-summary { margin: 0; padding: .6rem 1.25rem; border-bottom: 1px solid var(--line); font-size: .9rem; }
+.work-table-wrap { max-height: 40rem; overflow-y: auto; }
+.work-table-wrap thead th { position: sticky; top: 0; z-index: 1; }
+@media (max-width: 575.98px) {
+  .answer-tile { border-right: 0; border-bottom: 1px solid var(--line-soft); }
+  .answer-tile:last-child { border-bottom: 0; }
+}

@@ -100,7 +100,7 @@
     const dimension = document.getElementById("category-dimension").value;
     const shaped = AdminCharts.categorySeries(data.categories[dimension], ROLE);
     categoryBox.style.height = `${Math.max(220, shaped.labels.length * 30 + 60)}px`;
-    categoryChart.data.labels = shaped.labels.map(label => label.charAt(0).toUpperCase() + label.slice(1));
+    categoryChart.data.labels = shaped.labels;
     // 2px surface-coloured borders give the gaps between stacked fills.
     const segment = (label, values, fill) => bar(label, values, fill, { borderWidth: { right: 2 }, borderColor: "#ffffff", borderSkipped: false, borderRadius: 0, maxBarThickness: 20 });
     categoryChart.data.datasets = [segment("Done", shaped.done, DONE), segment("In progress", shaped.active, ACTIVE), segment("Open", shaped.open, OPEN)];

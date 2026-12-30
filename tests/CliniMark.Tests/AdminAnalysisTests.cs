@@ -350,19 +350,90 @@ public sealed class AdminAnalysisTests
         var (rows, summary) = await db.Queries.GetTermsAsync(new TermQuery());
 
         // Image 9 is out of the study; image 6 lists the term twice but counts once.
-        Assert.Equal(new TermSummary(2, 1, 0, 8, 2), summary);
+        // Outlined on image 4 (the outline wins over the other specialist's Uncertain there), Not visible on image 5.
+        Assert.Equal(new TermSummary(2, 1, 0, 8, 2, 1, 1, 0), summary);
+        // A to Z unless another order is chosen.
         var finding = rows.Items.First();
         Assert.Equal(new TermRow("finding", 7, 2, 1, 1, 0), finding);
         Assert.Equal((5, TermQuery.Some), (finding.Left, finding.Status));
         Assert.Equal(new TermRow("margin", 1, 0, 0, 0, 0), rows.Items[1]);
 
         var mri = await db.Queries.GetTermsAsync(new TermQuery { Modality = ["MRI"], Status = [TermQuery.NotYet] });
-        Assert.Equal(new TermSummary(2, 1, 0, 4, 2), mri.Summary);
+        Assert.Equal(new TermSummary(2, 1, 0, 4, 2, 1, 1, 0), mri.Summary);
         Assert.Equal(["margin"], mri.Rows.Items.Select(row => row.Term));
         Assert.Equal(["margin"], (await db.Queries.GetTermsAsync(new TermQuery { Search = "MARG" })).Rows.Items.Select(row => row.Term));
         Assert.Equal(["finding", "margin"], (await db.Queries.GetTermsAsync(new TermQuery { Sort = "term", Status = [TermQuery.NotYet, TermQuery.Some] })).Rows.Items
             .Select(row => row.Term));
         Assert.Equal("finding", (await db.Queries.GetTermsAsync(new TermQuery { Sort = "left" })).Rows.Items[0].Term);
+        Assert.Equal("finding", (await db.Queries.GetTermsAsync(new TermQuery { Sort = "images" })).Rows.Items[0].Term);
+
+        // Terms answered Not visible / Abstract or Uncertain, as in the annotation platform.
+        Assert.Equal(["finding"], (await db.Queries.GetTermsAsync(new TermQuery { Answer = [Answers.NotVisible] })).Rows.Items.Select(row => row.Term));
+        Assert.Empty((await db.Queries.GetTermsAsync(new TermQuery { Answer = [Answers.Uncertain] })).Rows.Items);
+        Assert.Equal(2, (await db.Queries.GetTermsAsync(new TermQuery { Answer = [Answers.NotVisible] })).Summary.Terms);
+
+        // The term's link: the Images page for that exact term, optionally only images where it got a given answer.
+        // The Images page also lists images out of the study (image 9), marked Removed.
+        Assert.Equal([1, 2, 3, 4, 5, 6, 7, 9], (await db.Queries.GetImagesAsync(new ImageQuery { Term = " FINDING" })).Items.Select(row => row.Id));
+        Assert.Equal([5], (await db.Queries.GetImagesAsync(new ImageQuery { Term = "finding", Answer = [Answers.NotVisible] })).Items.Select(row => row.Id));
+        Assert.Equal([4], (await db.Queries.GetImagesAsync(new ImageQuery { Term = "finding", Answer = [Answers.Uncertain, "nonsense"] })).Items.Select(row => row.Id));
+        Assert.Empty((await db.Queries.GetImagesAsync(new ImageQuery { Term = "margin", Answer = [Answers.Outlined] })).Items);
+        Assert.Equal([4, 5], (await db.Queries.GetImagesAsync(new ImageQuery { Answer = [Answers.Outlined, Answers.NotVisible] })).Items.Select(row => row.Id));
+    }
+
+    [Fact]
+    public async Task TheImagePageStepsThroughTheImagesListWithItsFilters()
+    {
+        await using var db = await Fixture.CreateAsync();
+        var mri = new ImageQuery { Modality = ["mri"] };
+        Assert.Equal(new ImageListSteps(2, 4, 4, 6, 1), await db.Queries.GetImageListStepsAsync(mri, 5));
+        Assert.Equal(new ImageListSteps(1, 4, null, 5, 1), await db.Queries.GetImageListStepsAsync(mri, 4));
+        Assert.Equal(new ImageListSteps(4, 4, 6, null, 1), await db.Queries.GetImageListStepsAsync(mri, 9));
+        Assert.False((await db.Queries.GetImageListStepsAsync(mri, 1)).InList);
+        Assert.Equal(new ImageListSteps(9, 9, 8, null, 1), await db.Queries.GetImageListStepsAsync(new ImageQuery(), 9));
+        // The page of the list an image is on, for the way back.
+        var many = Enumerable.Range(1, 120).ToList();
+        Assert.Equal((51, 2), (ImageListSteps.For(many, 51, 50).Position, ImageListSteps.For(many, 51, 50).PageOfImage));
+    }
+
+    [Fact]
+    public async Task AParticipantsPageCountsTheirAnswersByKindAndFiltersTheImagesTheyWorkedOn()
+    {
+        await using var db = await Fixture.CreateAsync();
+        await db.AnswerAsync(db.First, 4, "finding");
+        await db.AnswerAsync(db.First, 5, "finding", "Not Visible/Abstract");
+        await db.AnswerAsync(db.First, 5, "margin", "Uncertain/Skip");
+        await db.AnswerAsync(db.First, 1, "finding", "Uncertain/Skip");
+        await db.AnswerAsync(db.Second, 2, "finding");
+        db.Context.ImageSkips.Add(new ImageSkip { MedDataId = 3, UserId = db.First.Id, CreatedAt = DateTime.UtcNow.AddMinutes(5) });
+        await db.Context.SaveChangesAsync();
+        await db.SetAsync(6, image => { image.LockedByUserId = db.First.Id; image.LockedAt = DateTime.UtcNow; });
+
+        var detail = (await db.Queries.GetParticipantAsync(db.First.Id))!;
+        Assert.Equal(new ParticipantAnswers(1, 1, 2, 1), detail.Answers);
+        // Lock first, then the most recent activity: the skip, then the saves.
+        Assert.Equal([6, 3, 1, 5, 4], detail.Work.Select(item => item.ImageId));
+        var skipped = detail.Work.Single(item => item.ImageId == 3);
+        Assert.Equal((true, 0, "Chest"), (skipped.Skipped, skipped.Answered, skipped.BodyRegion));
+        var five = detail.Work.Single(item => item.ImageId == 5);
+        Assert.Equal((0, 1, 1, true, "Brain"), (five.Outlined, five.NotVisible, five.Uncertain, five.Complete, five.BodyRegion));
+
+        Assert.Equal([3, 1], new WorkQuery { WSpeciality = ["Cardiology"] }.Apply(detail.Work).Select(item => item.ImageId));
+        Assert.Equal([5, 4], new WorkQuery { WBodyRegion = ["brain"], WModality = ["mri"] }.Apply(detail.Work).Select(item => item.ImageId));
+        Assert.Equal([3], new WorkQuery { WStatus = [WorkQuery.Skipped] }.Apply(detail.Work).Select(item => item.ImageId));
+        Assert.Equal([6, 1, 5, 4], new WorkQuery { WStatus = [WorkQuery.Locked, WorkQuery.Complete] }.Apply(detail.Work).Select(item => item.ImageId));
+        Assert.Equal([1, 5], new WorkQuery { WAnswer = [Answers.Uncertain] }.Apply(detail.Work).Select(item => item.ImageId));
+        Assert.Equal(["wStatus=skipped", "wAnswer=not-visible"],
+            new WorkQuery { WStatus = ["Skipped", " "], WAnswer = [Answers.NotVisible] }.Pairs().Select(pair => $"{pair.Key}={pair.Value}"));
+
+        // The image page steps through the same filtered list.
+        var steps = (await db.Queries.GetParticipantImageStepsAsync(db.First.Id, 5, new WorkQuery { WAnswer = [Answers.Uncertain] }))!;
+        Assert.Equal((2, 2, (int?)1, (int?)null, true), (steps.Position, steps.Count, steps.PreviousId, steps.NextId, steps.Filtered));
+        Assert.False((await db.Queries.GetParticipantImageStepsAsync(db.First.Id, 4, new WorkQuery { WAnswer = [Answers.Uncertain] }))!.InList);
+
+        // A skipped case isn't counted as theirs in progress in Images by category.
+        var breakdown = await db.Queries.GetParticipantBreakdownAsync(detail, null, null, null);
+        Assert.Equal(0, breakdown.Rows.Single(row => row.Speciality == "cardiology").InProgressByThem);
     }
 
     private sealed class Fixture : IAsyncDisposable

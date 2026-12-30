@@ -65,9 +65,9 @@
             <label class="form-label" for="speciality">Speciality</label>
             <select class="form-select form-select-sm" id="speciality" name="speciality" data-autosubmit>
                 <option value="">All</option>
-                @foreach (var value in Model.Categories.Specialities)
+                @foreach (var value in AdminUi.AToZ(Model.Categories.Specialities))
                 {
-                    <option value="@value" selected="@(value == q.Speciality)">@AdminUi.Title(value)</option>
+                    <option value="@value" selected="@(value == q.Speciality)">@AdminUi.Label(value)</option>
                 }
             </select>
         </div>
@@ -75,9 +75,9 @@
             <label class="form-label" for="modality">Modality</label>
             <select class="form-select form-select-sm" id="modality" name="modality" data-autosubmit>
                 <option value="">All</option>
-                @foreach (var value in Model.Categories.Modalities)
+                @foreach (var value in AdminUi.AToZ(Model.Categories.Modalities))
                 {
-                    <option value="@value" selected="@(value == q.Modality)">@AdminUi.Title(value)</option>
+                    <option value="@value" selected="@(value == q.Modality)">@AdminUi.Label(value)</option>
                 }
             </select>
         </div>

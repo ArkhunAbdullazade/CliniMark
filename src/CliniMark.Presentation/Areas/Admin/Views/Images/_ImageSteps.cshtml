@@ -1,26 +1,34 @@
 @*
-    Steps through one participant's images when the image page was opened from their page: Previous and Next follow the
-    order of their Images worked on list (current locks first, then the most recent saves). The arrow keys do the same
-    (stepKeys.js). Shown above and below the image page, so the next image is in reach after reading the answers.
+    Steps through the list the image page was opened from: a participant's Images worked on (in the order of their page,
+    with that list's filters), or the Images page with its filters (in the order of that page). Previous and Next keep the
+    list's filters (Carried); the arrow keys do the same (stepKeys.js). Shown above and below the image page, so the next
+    image is in reach after reading the answers.
 *@
-@model (ParticipantImageSteps Steps, int ImageId, bool Bottom)
+@model (ImageStepsModel Steps, int ImageId, bool Bottom)
 @{
     var steps = Model.Steps;
-    var person = steps.Person;
-    string Link(int id) => Url.Action("Details", "Images", new { id, participant = person.Id })!;
+    string Link(int id) => Url.Action("Details", "Images", new { id }) + steps.Carried;
 }
-<nav class="participant-steps @(Model.Bottom ? "participant-steps-bottom mt-3" : "mb-3")" aria-label="Images worked on by @person.DisplayName">
+<nav class="participant-steps @(Model.Bottom ? "participant-steps-bottom mt-3" : "mb-3")" aria-label="@steps.Lead @steps.PersonName">
     <div class="participant-steps-who">
-        <i class="bi bi-person" aria-hidden="true"></i>
-        <span>Images worked on by <a asp-controller="Participants" asp-action="Details" asp-route-id="@person.Id" class="fw-semibold">@person.DisplayName</a></span>
+        <i class="bi @(steps.PersonName != null ? "bi-person" : "bi-images")" aria-hidden="true"></i>
+        @if (steps.PersonName != null)
+        {
+            <span>@steps.Lead <a href="@steps.PersonUrl" class="fw-semibold">@steps.PersonName</a>@(steps.Filtered ? ", with your filters" : "")</span>
+        }
+        else
+        {
+            <span class="fw-semibold">@steps.Lead</span>
+        }
         @if (steps.InList)
         {
-            <span class="participant-steps-count">Image <strong>@steps.Position</strong> of @steps.Count</span>
+            <span class="participant-steps-count">Image <strong>@steps.Position.ToString("N0")</strong> of @steps.Count.ToString("N0")</span>
         }
         else
         {
             <span class="participant-steps-count">Image #@Model.ImageId isn't in this list.</span>
         }
+        <a class="participant-steps-back small" href="@steps.BackUrl"><i class="bi bi-arrow-return-left" aria-hidden="true"></i> @steps.BackText</a>
     </div>
     @if (steps.InList)
     {

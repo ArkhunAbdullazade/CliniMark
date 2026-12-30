@@ -53,30 +53,34 @@ public class ImageFiltersDto : IValidatableObject
 // scope "annotation"), chosen by the researcher on 2026-11-02. Image data stores these exact texts; matching ignores
 // case and surrounding spaces. Keep these lists equal to the vocabulary: an image whose value is missing here can't be
 // chosen by anyone. "Clinical photographs" (NEJM only) is added to ImageModalities when NEJM data enters the app.
+// Retired on 2026-12-30 at the researcher's request (not part of the research): the speciality Obstetrics/Gynecology and
+// the body region Whole Body. Their images were removed from the study (deployment/data-2026-12-30-retire-categories.sql),
+// so nobody can choose them, be given them, or name them in the label check.
 public static class ImageFilterOptions
 {
     public static readonly string[] Specialities =
     [
         "Cardiology", "Dentistry", "Dermatology", "Emergency/Critical Care", "Endocrinology",
         "Gastroenterology/Hepatology", "Hematology", "Immunology/Allergies", "Infectious diseases", "Neurology/Neurosurgery",
-        "Obstetrics/Gynecology", "Oncology", "Ophthalmology", "Orthopedics", "Otorhinolaryngology",
+        "Oncology", "Ophthalmology", "Orthopedics", "Otorhinolaryngology",
         "Pediatrics", "Pulmonology", "Surgery", "Urology/Nephrology", "Vascular diseases", "Unknown"
     ];
 
     public static readonly string[] BodyRegions =
     [
         "Abdomen", "Brain", "Breast", "Chest and Thorax", "Eye orbit", "Head and Neck", "Lower extremity", "Pelvis",
-        "Skin and Soft tissue", "Spine", "Upper Extremity", "Vascular", "Whole Body", "Unknown"
+        "Skin and Soft tissue", "Spine", "Upper Extremity", "Vascular", "Unknown"
     ];
 
     public static readonly string[] ImageModalities =
         ["Angiography", "CT", "Endoscopy", "Fundoscopy", "Microscopy", "MRI", "Ultrasound", "X-ray"];
 
-    /// <summary>Stored values ("ct,x-ray") as the lists write them ("CT, X-ray"); <paramref name="none"/> when empty.</summary>
+    /// <summary>Stored values ("x-ray,ct") as the lists write them, A to Z ("CT, X-ray"); <paramref name="none"/> when empty.</summary>
     public static string Labels(string? stored, string[] options, string none = "Any")
     {
         var values = (stored ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         return values.Length == 0 ? none : string.Join(", ", values.Select(value =>
-            options.FirstOrDefault(option => string.Equals(option, value, StringComparison.OrdinalIgnoreCase)) ?? value));
+                options.FirstOrDefault(option => string.Equals(option, value, StringComparison.OrdinalIgnoreCase)) ?? value)
+            .Order(StringComparer.OrdinalIgnoreCase));
     }
 }

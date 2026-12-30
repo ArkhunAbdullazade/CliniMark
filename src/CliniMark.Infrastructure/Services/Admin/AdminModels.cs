@@ -92,10 +92,47 @@ public sealed class ImageQuery
     public string[] BodyRegion { get; set; } = [];
     public string[] SpecialistStatus { get; set; } = [];
     public string[] StudentStatus { get; set; } = [];
+    // One exact medical term (case and surrounding spaces ignored), as the Medical terms page links to it.
+    public string? Term { get; set; }
+    // Images with a specialist answer of these kinds (Answers.Outlined, NotVisible, Uncertain); with Term, answers to that term.
+    public string[] Answer { get; set; } = [];
     public int Page { get; set; } = 1;
 
-    public int ActiveFilters => new[] { Speciality, Modality, BodyRegion, SpecialistStatus, StudentStatus }.Count(list => AdminData.Clean(list).Length > 0)
-        + (string.IsNullOrWhiteSpace(Search) ? 0 : 1);
+    public int ActiveFilters => new[] { Speciality, Modality, BodyRegion, SpecialistStatus, StudentStatus, Answer }.Count(list => AdminData.Clean(list).Length > 0)
+        + (string.IsNullOrWhiteSpace(Search) ? 0 : 1) + (string.IsNullOrWhiteSpace(Term) ? 0 : 1);
+}
+
+/// <summary>The three term answers of the annotation platform, as the admin filters name them and as answers store them.</summary>
+public static class Answers
+{
+    public const string Outlined = "outlined", NotVisible = "not-visible", Uncertain = "uncertain";
+    public const string SaveButton = AdminData.SaveButton, NotVisibleButton = "Not Visible/Abstract", UncertainButton = "Uncertain/Skip";
+
+    public static string? Button(string? kind) => AdminData.Normalize(kind) switch
+    {
+        Outlined => SaveButton,
+        NotVisible => NotVisibleButton,
+        Uncertain => UncertainButton,
+        _ => null
+    };
+
+    public static string[] Buttons(IEnumerable<string?>? kinds) => AdminData.Clean(kinds).Select(Button).OfType<string>().ToArray();
+}
+
+/// <summary>
+/// Previous and Next on the image page for the list it was opened from (the Images page with its filters, or a
+/// participant's Images worked on): where the image sits in that list and its neighbours. Position 0 = not in the list.
+/// </summary>
+public sealed record ImageListSteps(int Position, int Count, int? PreviousId, int? NextId, int PageOfImage)
+{
+    public bool InList => Position > 0;
+
+    public static ImageListSteps For(IReadOnlyList<int> order, int imageId, int pageSize)
+    {
+        var index = order.ToList().IndexOf(imageId);
+        return new ImageListSteps(index + 1, order.Count, index > 0 ? order[index - 1] : null,
+            index >= 0 && index < order.Count - 1 ? order[index + 1] : null, index < 0 ? 1 : index / pageSize + 1);
+    }
 }
 
 /// <summary>The images matching the Images page's filters, counted for the top of the page.</summary>
@@ -175,11 +212,17 @@ public sealed class TermQuery
     public string[] Modality { get; set; } = [];
     public string[] BodyRegion { get; set; } = [];
     public string[] Status { get; set; } = [];
-    // "images" (most images first), "left" (most images still to answer first) or "term" (A to Z).
+    // Terms answered at least once this way (Answers.Outlined, NotVisible, Uncertain), as in the annotation platform.
+    public string[] Answer { get; set; } = [];
+    // A to Z unless "images" (most images first) or "left" (most images still to answer first).
     public string? Sort { get; set; }
     public int Page { get; set; } = 1;
 
-    public int ActiveFilters => new[] { Speciality, Modality, BodyRegion, Status }.Count(list => AdminData.Clean(list).Length > 0)
+    public int ActiveFilters => new[] { Speciality, Modality, BodyRegion, Status, Answer }.Count(list => AdminData.Clean(list).Length > 0)
+        + (string.IsNullOrWhiteSpace(Search) ? 0 : 1);
+
+    // The Status and Answer lists narrow the table only; the count at the top is before them.
+    public int CategoryFilters => new[] { Speciality, Modality, BodyRegion }.Count(list => AdminData.Clean(list).Length > 0)
         + (string.IsNullOrWhiteSpace(Search) ? 0 : 1);
 }
 
@@ -191,10 +234,22 @@ public sealed record TermRow(string Term, int Images, int AnsweredImages, int Ou
 {
     public int Left => Images - AnsweredImages;
     public string Status => AnsweredImages == 0 ? TermQuery.NotYet : AnsweredImages < Images ? TermQuery.Some : TermQuery.All;
+
+    public bool AnsweredAs(string kind) => kind switch
+    {
+        Answers.Outlined => Outlined > 0,
+        Answers.NotVisible => NotVisible > 0,
+        Answers.Uncertain => Uncertain > 0,
+        _ => false
+    };
 }
 
-/// <summary>The terms matching the category filters and search (before the status filter), counted for the top of the page.</summary>
-public sealed record TermSummary(int Terms, int Annotated, int FullyAnnotated, int Pairs, int AnsweredPairs)
+/// <summary>
+/// The terms matching the category filters and search (before the status and answer filters), counted for the top of the
+/// page, with how many terms were outlined, marked Not visible or marked Uncertain at least once.
+/// </summary>
+public sealed record TermSummary(int Terms, int Annotated, int FullyAnnotated, int Pairs, int AnsweredPairs, int OutlinedTerms = 0, int NotVisibleTerms = 0,
+    int UncertainTerms = 0)
 {
     public int NotYet => Terms - Annotated;
 }
@@ -266,15 +321,76 @@ public sealed record ParticipantRow(
     Person Person, int ImagesCompleted, int PartialImages, int Responses, IReadOnlyList<int> LockedImages,
     DateTime? LastActiveAt, int OpenImagesLeft, TimeSpent Time);
 
-public sealed record ParticipantWork(int ImageId, string? Speciality, string? Modality, int Answered, int Total, bool Complete, bool Locked, DateTime? LastSaveAt);
+/// <summary>
+/// One image in a participant's Images worked on list. Specialists: their term answers there by kind (Outlined, Not
+/// visible, Uncertain), and Skipped when they skipped the whole case ("Skip the case"; LastSaveAt is then when they skipped).
+/// </summary>
+public sealed record ParticipantWork(int ImageId, string? Speciality, string? Modality, int Answered, int Total, bool Complete, bool Locked, DateTime? LastSaveAt,
+    string? BodyRegion = null, int Outlined = 0, int NotVisible = 0, int Uncertain = 0, bool Skipped = false)
+{
+    public bool Incomplete => !Locked && !Complete && !Skipped && Answered > 0;
+}
 
-public sealed record ParticipantDetail(ParticipantRow Row, IReadOnlyList<ParticipantWork> Work);
+/// <summary>A specialist's saved term answers by kind, and the cases they skipped, for the top of their page.</summary>
+public sealed record ParticipantAnswers(int Outlined, int NotVisible, int Uncertain, int SkippedCases)
+{
+    public static readonly ParticipantAnswers None = new(0, 0, 0, 0);
+}
+
+public sealed record ParticipantDetail(ParticipantRow Row, IReadOnlyList<ParticipantWork> Work, ParticipantAnswers? Answers = null);
 
 /// <summary>
-/// Where an image sits in one participant's Images worked on list, in the order of their page, so the admin can step
-/// through everything that participant did. Position counts from 1, and is 0 when the image isn't in their list.
+/// The filters on a participant's Images worked on list. Named with a leading w so they don't mix with the page's
+/// Images by category filters (modality, speciality, bodyRegion). Empty lists don't filter.
 /// </summary>
-public sealed record ParticipantImageSteps(Person Person, int Position, int Count, int? PreviousId, int? NextId)
+public sealed class WorkQuery
+{
+    public const string Locked = "locked", Complete = "complete", Incomplete = "incomplete", Skipped = "skipped";
+    public string[] WSpeciality { get; set; } = [];
+    public string[] WModality { get; set; } = [];
+    public string[] WBodyRegion { get; set; } = [];
+    public string[] WStatus { get; set; } = [];
+    public string[] WAnswer { get; set; } = [];
+
+    public int ActiveFilters => new[] { WSpeciality, WModality, WBodyRegion, WStatus, WAnswer }.Count(list => AdminData.Clean(list).Length > 0);
+
+    public IReadOnlyList<ParticipantWork> Apply(IEnumerable<ParticipantWork> work)
+    {
+        string[] specialities = AdminData.Clean(WSpeciality), modalities = AdminData.Clean(WModality), bodyRegions = AdminData.Clean(WBodyRegion),
+            statuses = AdminData.Clean(WStatus), answers = AdminData.Clean(WAnswer);
+        return work.Where(item =>
+                (specialities.Length == 0 || specialities.Contains(AdminData.Normalize(item.Speciality)))
+                && (modalities.Length == 0 || modalities.Contains(AdminData.Normalize(item.Modality)))
+                && (bodyRegions.Length == 0 || bodyRegions.Contains(AdminData.Normalize(item.BodyRegion)))
+                && (statuses.Length == 0 || statuses.Any(status => status switch
+                {
+                    Locked => item.Locked,
+                    Complete => item.Complete,
+                    Incomplete => item.Incomplete,
+                    Skipped => item.Skipped,
+                    _ => false
+                }))
+                && (answers.Length == 0 || answers.Any(answer => answer switch
+                {
+                    Answers.Outlined => item.Outlined > 0,
+                    Answers.NotVisible => item.NotVisible > 0,
+                    Answers.Uncertain => item.Uncertain > 0,
+                    _ => false
+                })))
+            .ToList();
+    }
+
+    /// <summary>The filters as query values, to carry them to the image page and back.</summary>
+    public IEnumerable<KeyValuePair<string, string>> Pairs() =>
+        new (string Key, string[] Values)[] { ("wSpeciality", WSpeciality), ("wModality", WModality), ("wBodyRegion", WBodyRegion), ("wStatus", WStatus), ("wAnswer", WAnswer) }
+            .SelectMany(list => AdminData.Clean(list.Values).Select(value => new KeyValuePair<string, string>(list.Key, value)));
+}
+
+/// <summary>
+/// Where an image sits in one participant's Images worked on list (with that list's filters), in the order of their page,
+/// so the admin can step through what that participant did. Position counts from 1, and is 0 when the image isn't in their list.
+/// </summary>
+public sealed record ParticipantImageSteps(Person Person, int Position, int Count, int? PreviousId, int? NextId, bool Filtered = false)
 {
     public bool InList => Position > 0;
 }

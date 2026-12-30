@@ -24,7 +24,7 @@
         })
     };
     var returnUrl = AdminUi.CurrentUrl(Context.Request);
-    var steps = ViewData[CliniMark.Presentation.Areas.Admin.Controllers.ImagesController.ParticipantStepsKey] as ParticipantImageSteps;
+    var steps = ViewData[CliniMark.Presentation.Areas.Admin.Controllers.ImagesController.StepsKey] as ImageStepsModel;
 }
 @section Actions {
     @if (!string.IsNullOrWhiteSpace(image.SourceUrl))
@@ -37,23 +37,31 @@
     }
     else
     {
-    <form method="post" asp-action="SetRemoved" asp-route-id="@image.Id" asp-route-participant="@steps?.Person.Id" class="d-inline"
+    <form method="post" asp-action="SetRemoved" asp-route-id="@image.Id" class="d-inline"
           data-confirm-button="@(image.ExcludedAt == null ? "Remove" : "Restore")"
           data-confirm="@(image.ExcludedAt == null
               ? $"Remove image #{image.Id} from the study? Use this for an image that shouldn't be annotated. Anyone working on it is locked out of it, saved answers are kept, and it won't be assigned again until restored."
               : $"Restore image #{image.Id}? It can be assigned to annotators again.")">
         <input type="hidden" name="removed" value="@((image.ExcludedAt == null).ToString().ToLowerInvariant())" />
+        <input type="hidden" name="returnUrl" value="@returnUrl" />
         <button class="btn btn-sm @(image.ExcludedAt == null ? "btn-outline-danger" : "btn-outline-secondary")" type="submit">
             <i class="bi @(image.ExcludedAt == null ? "bi-slash-circle" : "bi-arrow-counterclockwise")"></i> @(image.ExcludedAt == null ? "Remove from study" : "Restore to study")
         </button>
     </form>
-    <a class="btn btn-sm btn-outline-secondary" asp-action="Index"><i class="bi bi-arrow-left"></i> All images</a>
+    @if (steps != null && steps.PersonName == null)
+    {
+        <a class="btn btn-sm btn-outline-secondary" href="@steps.BackUrl"><i class="bi bi-arrow-left"></i> Back to the list</a>
+    }
+    else
+    {
+        <a class="btn btn-sm btn-outline-secondary" asp-action="Index"><i class="bi bi-arrow-left"></i> All images</a>
+    }
     }
 }
 
 @if (steps != null)
 {
-    <partial name="_ParticipantSteps" model="(steps, image.Id, false)" />
+    <partial name="~/Areas/Admin/Views/Images/_ImageSteps.cshtml" model="(steps, image.Id, false)" />
 }
 
 @if (image.ExcludedAt != null)
@@ -176,7 +184,7 @@ else
 
 @if (steps != null)
 {
-    <partial name="_ParticipantSteps" model="(steps, image.Id, true)" />
+    <partial name="~/Areas/Admin/Views/Images/_ImageSteps.cshtml" model="(steps, image.Id, true)" />
 }
 
 <script type="application/json" id="overlay-data">@Html.Raw(System.Text.Json.JsonSerializer.Serialize(overlay))</script>

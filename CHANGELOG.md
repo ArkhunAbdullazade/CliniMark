@@ -4,6 +4,20 @@ What changed in CliniMark and why, newest first. Git holds every line of every c
 
 Database changes are in `src/CliniMark.Presentation/Migrations`, and each release that changes the database has a script in `deployment/`.
 
+## 2026-12-30: retired categories, A to Z lists, Previous/Next from any list, answers by kind
+
+At the study lead's request:
+
+- **Two categories retired.** The speciality Obstetrics/Gynecology and the body region Whole Body are no longer offered anywhere (sign-up, Filters page, label check, admin filters). Their images (241 and 4 in the dataset) leave the study with `deployment/data-2026-12-30-retire-categories.sql`, the same way "Remove from study" works: nobody is given them, any lock is released, saved answers are kept, each image gets an admin-log entry, and "Restore to study" can bring one back. Participants' saved selections are unchanged; a retired value simply matches nothing. Admin filter lists now come from images in the study only.
+- **Overview.** The "Things to check" card is gone. Progress by category lists values A to Z, with their proper names (CT and MRI, not "Ct" and "Mri").
+- **A to Z everywhere terms are listed.** Every category list in the admin filters (Images, Medical terms, Analysis, a participant's Images by category, Image order, Images worked on), the Overview and Students charts, participants' selections (Participants and Students lists, participant profile, access card), the Responses page's Speciality and Modality lists (now with proper names too), the label check's added values, and the Medical terms table by default (other orders stay in its Order menu).
+- **Menu.** Participants comes right after Overview.
+- **Previous and Next from the Images list.** An image opened from the Images page (or from a term on Medical terms) steps through the same filtered list with Previous, Next and the arrow keys, shows "Image 12 of 230", and links back to the list at the right page.
+- **Participant page.** Their saved term answers by kind (outlined, Not visible / Abstract, Uncertain) and the cases they skipped, each opening the matching answers or images. Images worked on now includes skipped cases, shows each image's body region and answer mix, and has its own filters (speciality, modality, body region, status, answers); Previous and Next on the image page follow the filtered list.
+- **Medical terms: Not visible / Abstract and Uncertain.** A new "Answered as" filter lists the terms answered Outlined, Not visible / Abstract or Uncertain at least once, with those three counts at the top. A term now opens the Images page for that exact term with the page's filters (and the chosen answers), so its images can be stepped through.
+
+Data script: `deployment/data-2026-12-30-retire-categories.sql` (no schema change; re-runnable).
+
 ## 2026-12-25: a number of images per step of the image order
 
 At the study lead's request, each step of a participant's image order can say how many images they should annotate in it, for example "200 brain MRIs, then 200 gastroenterology CTs, then 300 histopathology ultrasound images of the chest".

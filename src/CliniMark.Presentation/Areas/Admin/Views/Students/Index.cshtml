@@ -17,6 +17,7 @@
         categories = s.Categories.ToDictionary(pair => pair.Key, pair => pair.Value.Select(item => new
         {
             value = item.Value,
+            label = AdminUi.Label(item.Value),
             specialist = new { done = item.Specialist.Done, active = item.Specialist.InProgress, open = item.Specialist.Open },
             student = new { done = item.Student.Done, active = item.Student.InProgress, open = item.Student.Open }
         }))

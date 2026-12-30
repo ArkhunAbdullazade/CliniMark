@@ -4,6 +4,16 @@
     var person = row.Person;
     ViewData["Title"] = person.DisplayName;
     ViewData["Subtitle"] = $"{AdminUi.RoleLabel(person.Role)} · {person.Code}";
+    var answers = Model.Detail.Answers ?? ParticipantAnswers.None;
+    var workFilters = Model.Work;
+    var shown = Model.Shown;
+    // An image opens with this list's filters, so its page steps through the same (filtered) list.
+    string OpenImage(int imageId) => Url.Action("Details", "Images", new { id = imageId })
+        + new Microsoft.AspNetCore.Http.Extensions.QueryBuilder(workFilters.Pairs().Prepend(new KeyValuePair<string, string>("participant", person.Id))).ToQueryString();
+    string Responses(string button) => Url.Action("Index", "Responses", new { annotatorId = person.Id, button })!;
+    var statusOptions = new List<(string, string)> { (WorkQuery.Locked, "Locked now"), (WorkQuery.Complete, "Complete"), (WorkQuery.Incomplete, "Incomplete set"), (WorkQuery.Skipped, "Skipped the case") };
+    var answerOptions = new List<(string, string)> { (Answers.Outlined, "Outlined (saved)"), (Answers.NotVisible, "Not visible / Abstract"), (Answers.Uncertain, "Uncertain") };
+    static string Count(int value, string one, string many) => $"{value:N0} {(value == 1 ? one : many)}";
 }
 @section Actions {
     @if (!person.IsStudent)
@@ -60,6 +70,29 @@
     </div>
 </div>
 
+@if (!person.IsStudent)
+{
+    @* Every term answer they saved, by the platform's three buttons, and the whole cases they skipped. *@
+    <section class="admin-card answer-tiles mb-3" aria-label="Their answers">
+        <a class="answer-tile" href="@Responses(Answers.SaveButton)" title="See these answers">
+            <span class="answer-tile-label"><i class="bi bi-bounding-box answer-icon-outlined" aria-hidden="true"></i>Terms outlined (saved)</span>
+            <span class="answer-tile-value">@answers.Outlined.ToString("N0")</span>
+        </a>
+        <a class="answer-tile" href="@Responses(Answers.NotVisibleButton)" title="See these answers">
+            <span class="answer-tile-label"><i class="bi bi-eye-slash answer-icon-notvisible" aria-hidden="true"></i>Not visible / Abstract</span>
+            <span class="answer-tile-value">@answers.NotVisible.ToString("N0")</span>
+        </a>
+        <a class="answer-tile" href="@Responses(Answers.UncertainButton)" title="See these answers">
+            <span class="answer-tile-label"><i class="bi bi-question-circle answer-icon-uncertain" aria-hidden="true"></i>Uncertain</span>
+            <span class="answer-tile-value">@answers.Uncertain.ToString("N0")</span>
+        </a>
+        <a class="answer-tile" href="@(Url.Action("Details", new { id = person.Id, wStatus = WorkQuery.Skipped }))#worked-on" title="Show the skipped cases in Images worked on">
+            <span class="answer-tile-label"><i class="bi bi-skip-forward answer-icon-skipped" aria-hidden="true"></i>Cases skipped ("Skip the case")</span>
+            <span class="answer-tile-value">@answers.SkippedCases.ToString("N0")</span>
+        </a>
+    </section>
+}
+
 <partial name="_ImageOrder" model="Model" />
 <partial name="_Breakdown" model="Model" />
 
@@ -95,11 +128,11 @@
         </section>
     </div>
     <div class="col-xl-8">
-        <section class="admin-card h-100">
+        <section class="admin-card h-100" id="worked-on">
             <div class="admin-card-header">
                 <div>
                     <h2 class="admin-card-title">Images worked on</h2>
-                    <p class="admin-card-note">Current locks first, then the most recent saves. Open an image to step through them with Previous and Next.</p>
+                    <p class="admin-card-note">Current locks first, then the most recent saves@(person.IsStudent ? "" : " and skips"). Open an image to step through this list, with its filters, using Previous and Next.</p>
                 </div>
             </div>
             @if (Model.Detail.Work.Count == 0)
@@ -108,11 +141,46 @@
             }
             else
             {
-                <div class="admin-table-wrap">
+                <form class="filter-bar" method="get" action="@Url.Action("Details", new { id = person.Id })#worked-on">
+                    @* Keeps the Images by category choices while these filters change. *@
+                    @if (!Model.Breakdown.TheirSelection)
+                    {
+                        foreach (var (key, values) in new[] { ("modality", Model.Breakdown.Modalities), ("speciality", Model.Breakdown.Specialities), ("bodyRegion", Model.Breakdown.BodyRegions) })
+                        {
+                            foreach (var value in values) { <input type="hidden" name="@key" value="@value" /> }
+                        }
+                    }
+                    <partial name="~/Areas/Admin/Views/Shared/_MultiSelect.cshtml" model='MultiSelectModel.For("wSpeciality", "Speciality", Model.Categories.Specialities, workFilters.WSpeciality, id: "work-speciality")' />
+                    <partial name="~/Areas/Admin/Views/Shared/_MultiSelect.cshtml" model='MultiSelectModel.For("wModality", "Modality", Model.Categories.Modalities, workFilters.WModality, id: "work-modality")' />
+                    <partial name="~/Areas/Admin/Views/Shared/_MultiSelect.cshtml" model='MultiSelectModel.For("wBodyRegion", "Body region", Model.Categories.BodyRegions, workFilters.WBodyRegion, id: "work-bodyRegion")' />
+                    <partial name="~/Areas/Admin/Views/Shared/_MultiSelect.cshtml" model='new MultiSelectModel("wStatus", "Status", person.IsStudent ? statusOptions.Where(option => option.Item1 is not WorkQuery.Skipped).ToList() : statusOptions, workFilters.WStatus.ToHashSet(), "Any", "work-status")' />
+                    @if (!person.IsStudent)
+                    {
+                        <partial name="~/Areas/Admin/Views/Shared/_MultiSelect.cshtml" model='new MultiSelectModel("wAnswer", "Answers", answerOptions, workFilters.WAnswer.ToHashSet(), "Any", "work-answer")' />
+                    }
+                    <div class="filter-actions">
+                        <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-search"></i> Apply</button>
+                        <a class="btn btn-sm btn-outline-secondary" href="@AdminUi.Without(Context.Request, "wSpeciality", "wModality", "wBodyRegion", "wStatus", "wAnswer")#worked-on">Clear</a>
+                    </div>
+                </form>
+                <p class="work-summary" aria-live="polite">
+                    <strong>@shown.Count.ToString("N0")</strong> @(workFilters.ActiveFilters > 0 ? $"of {Model.Detail.Work.Count:N0} images match these filters" : (shown.Count == 1 ? "image" : "images"))
+                    @if (!person.IsStudent && shown.Count > 0)
+                    {
+                        <span class="muted">· @Count(shown.Sum(item => item.Outlined), "term outlined", "terms outlined") · @shown.Sum(item => item.NotVisible).ToString("N0") Not visible · @shown.Sum(item => item.Uncertain).ToString("N0") Uncertain · @Count(shown.Count(item => item.Skipped), "case skipped", "cases skipped")</span>
+                    }
+                </p>
+                @if (shown.Count == 0)
+                {
+                    <div class="empty-state"><i class="bi bi-funnel"></i>No images match these filters.</div>
+                }
+                else
+                {
+                <div class="admin-table-wrap work-table-wrap">
                     <table class="table table-hover admin-table align-middle">
-                        <thead><tr><th>Image</th><th>Status</th><th class="num">@(person.IsStudent ? "Groups" : "Terms answered")</th><th>Last save</th></tr></thead>
+                        <thead><tr><th>Image</th><th>Status</th><th class="num">@(person.IsStudent ? "Groups" : "Terms answered")</th><th>Last activity</th></tr></thead>
                         <tbody>
-                            @foreach (var work in Model.Detail.Work)
+                            @foreach (var work in shown)
                             {
                                 <tr>
                                     <td>
@@ -122,22 +190,35 @@
                                         }
                                         else
                                         {
-                                            <a class="fw-semibold" asp-controller="Images" asp-action="Details" asp-route-id="@work.ImageId" asp-route-participant="@person.Id">#@work.ImageId</a>
+                                            <a class="fw-semibold" href="@OpenImage(work.ImageId)">#@work.ImageId</a>
                                         }
-                                        <div class="muted small">@AdminUi.Title(work.Speciality ?? "") @(work.Modality is { } modality ? "· " + modality : "")</div>
+                                        <div class="muted small">@string.Join(" · ", new[] { work.Speciality, work.Modality, work.BodyRegion }.Where(value => !string.IsNullOrWhiteSpace(value)).Select(value => AdminUi.Label(value)))</div>
                                     </td>
                                     <td>
                                         @if (work.Locked) { <span class="state state-partial"><i class="bi bi-lock-fill"></i>Locked now</span> }
                                         @if (work.Complete) { <span class="state state-done"><i class="bi bi-check-circle-fill"></i>Complete</span> }
-                                        else if (!work.Locked && work.Answered > 0) { <span class="state state-idle"><i class="bi bi-hourglass-split"></i>Incomplete set</span> }
+                                        else if (work.Skipped) { <span class="state state-stale"><i class="bi bi-skip-forward"></i>Skipped the case</span> }
+                                        else if (work.Incomplete) { <span class="state state-idle"><i class="bi bi-hourglass-split"></i>Incomplete set</span> }
                                     </td>
-                                    <td class="num">@(person.IsStudent ? work.Answered.ToString() : $"{work.Answered} / {work.Total}")</td>
+                                    <td class="num">
+                                        @if (work.Skipped && work.Answered == 0) { <span class="muted">—</span> }
+                                        else { @(person.IsStudent ? work.Answered.ToString() : $"{work.Answered} / {work.Total}") }
+                                        @if (!person.IsStudent && work.Answered > 0)
+                                        {
+                                            <div class="answer-mix" aria-label="@work.Outlined outlined, @work.NotVisible not visible, @work.Uncertain uncertain">
+                                                @if (work.Outlined > 0) { <span title="Outlined"><i class="bi bi-bounding-box answer-icon-outlined" aria-hidden="true"></i>@work.Outlined</span> }
+                                                @if (work.NotVisible > 0) { <span title="Not visible / Abstract"><i class="bi bi-eye-slash answer-icon-notvisible" aria-hidden="true"></i>@work.NotVisible</span> }
+                                                @if (work.Uncertain > 0) { <span title="Uncertain"><i class="bi bi-question-circle answer-icon-uncertain" aria-hidden="true"></i>@work.Uncertain</span> }
+                                            </div>
+                                        }
+                                    </td>
                                     <td class="text-nowrap"><time datetime="@AdminUi.Iso(work.LastSaveAt)" data-local="datetime"></time></td>
                                 </tr>
                             }
                         </tbody>
                     </table>
                 </div>
+                }
             }
         </section>
     </div>

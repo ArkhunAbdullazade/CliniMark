@@ -18,16 +18,30 @@ public sealed record TermsViewModel(Paged<TermRow> Rows, TermSummary Summary, Te
 public sealed record StudentsViewModel(OverviewStats Stats, IReadOnlyList<ParticipantRow> Students, IReadOnlyList<LockRow> Locks,
     Paged<ResponseRow> Groups, TimeSpan StaleAfter);
 
-/// <summary>The participant page: their work, and the study team's tools for their images.</summary>
+/// <summary>
+/// The participant page: their work (Shown = their Images worked on after the list's own filters), and the study team's
+/// tools for their images.
+/// </summary>
 public sealed record ParticipantPageModel(ParticipantDetail Detail, ParticipantBreakdown Breakdown, IReadOnlyList<PriorityRow> Priorities,
-    CategoryOptions Categories, IReadOnlyList<Person> MoveTargets);
+    CategoryOptions Categories, IReadOnlyList<Person> MoveTargets, WorkQuery Work, IReadOnlyList<ParticipantWork> Shown);
+
+/// <summary>
+/// Previous and Next on the image page, for the list it was opened from: Lead names the list (with PersonName linking to
+/// a participant), Carried is the query that keeps the list's filters on every step, BackUrl returns to the list.
+/// </summary>
+public sealed record ImageStepsModel(string Lead, string? PersonName, string? PersonUrl, bool Filtered, int Position, int Count, int? PreviousId, int? NextId,
+    string Carried, string BackUrl, string BackText)
+{
+    public bool InList => Position > 0;
+}
 
 /// <summary>One multi-choice filter (Shared/_MultiSelect): values are lower case, labels as shown.</summary>
 public sealed record MultiSelectModel(string Name, string Label, IReadOnlyList<(string Value, string Label)> Options, IReadOnlyCollection<string> Selected,
     string AllLabel = "All", string? Id = null)
 {
+    // Category values are listed A to Z by the name shown (the study team's rule for every admin list, 2026-12-30).
     public static MultiSelectModel For(string name, string label, IEnumerable<string> values, IEnumerable<string>? selected, string allLabel = "All", string? id = null) =>
-        new(name, label, values.Select(value => (value, AdminUi.Label(value))).ToList(),
+        new(name, label, values.Select(value => (value, AdminUi.Label(value))).OrderBy(option => option.Item2, AdminUi.Alphabetical).ToList(),
             (selected ?? []).Select(value => value.Trim().ToLowerInvariant()).ToHashSet(), allLabel, id);
 }
 
@@ -138,8 +152,14 @@ public static class AdminUi
     public static string Hours(TimeSpan span) => span.TotalHours.ToString("0.#", CultureInfo.InvariantCulture) + " h";
 
     // Selections are stored as "a,b,c"; show them as a readable list.
+    // A participant's stored selection ("mri,ct") as the lists write it, A to Z: "CT, MRI".
     public static string List(string? value) =>
-        string.Join(", ", (value ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        string.Join(", ", AToZ((value ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)).Select(Label));
+
+    // Alphabetical by the name shown, ignoring case: how every admin page lists category values.
+    public static readonly StringComparer Alphabetical = StringComparer.Create(System.Globalization.CultureInfo.InvariantCulture, System.Globalization.CompareOptions.IgnoreCase);
+
+    public static IEnumerable<string> AToZ(IEnumerable<string> values) => values.OrderBy(Label, Alphabetical);
 
     public static string Title(string value) => value.Length == 0 ? value : char.ToUpperInvariant(value[0]) + value[1..];
 
@@ -166,4 +186,13 @@ public static class AdminUi
     }
 
     public static string CurrentUrl(HttpRequest request) => request.PathBase + request.Path + request.QueryString;
+
+    /// <summary>The current URL without the given query keys (clearing one group of filters while keeping the others).</summary>
+    public static string Without(HttpRequest request, params string[] keys)
+    {
+        var pairs = QueryHelpers.ParseQuery(request.QueryString.Value)
+            .Where(pair => !keys.Contains(pair.Key, StringComparer.OrdinalIgnoreCase))
+            .SelectMany(pair => pair.Value.Where(item => !string.IsNullOrEmpty(item)).Select(item => new KeyValuePair<string, string>(pair.Key, item!)));
+        return request.PathBase + request.Path + new QueryBuilder(pairs).ToQueryString();
+    }
 }

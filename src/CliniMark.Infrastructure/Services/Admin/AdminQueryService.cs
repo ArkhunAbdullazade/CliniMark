@@ -125,7 +125,9 @@ public sealed class AdminQueryService
     public async Task<CategoryOptions> GetCategoryOptionsAsync(CancellationToken cancellationToken = default)
     {
         if (cache.TryGetValue("admin-categories", out CategoryOptions? cached) && cached != null) return cached;
-        var rows = await context.MedDatas.AsNoTracking()
+        // Values of images in the study only, so a category whose images all left the study (such as the two retired on
+        // 2026-12-30) is no longer offered.
+        var rows = await context.MedDatas.AsNoTracking().Where(image => image.ExcludedAt == null)
             .Select(image => new { image.Speciality, image.Modality, image.BodyRegion }).Distinct().ToListAsync(cancellationToken);
         static IReadOnlyList<string> Values(IEnumerable<string?> values) =>
             values.Select(AdminData.Normalize).Where(value => value.Length > 0).Distinct().Order().ToList();
@@ -153,6 +155,10 @@ public sealed class AdminQueryService
             row.BodyRegion, row.Diagnosis, row.IsAnnotated, row.IsAnnotatedByStudent, people.Ref(row.LockedByUserId),
             people.Ref(row.LockedByStudentUserId), row.Keywords, row.SpecialistResponses, row.StudentGroups, row.ExcludedAt != null)).ToList(), page, PageSize, total);
     }
+
+    /// <summary>Where an image sits in the Images page's list for these filters (ordered by id, as the page is).</summary>
+    public async Task<ImageListSteps> GetImageListStepsAsync(ImageQuery query, int imageId, CancellationToken cancellationToken = default) =>
+        ImageListSteps.For(await FilterImages(query).OrderBy(image => image.Id).Select(image => image.Id).ToListAsync(cancellationToken), imageId, PageSize);
 
     /// <summary>How many images match the Images page's filters, and where the specialists stand with them.</summary>
     public async Task<ImageSummary> GetImageSummaryAsync(ImageQuery query, CancellationToken cancellationToken = default)
@@ -198,6 +204,16 @@ public sealed class AdminQueryService
                 || (partial && !image.IsAnnotated && context.AnnotatedMedDatas.Any(answer => answer.MedDataId == image.Id))
                 || (done && image.IsAnnotated));
         }
+        var term = AdminData.Normalize(query.Term);
+        if (term.Length > 0)
+            images = images.Where(image => image.MedDataKeywords!.Any(keyword => keyword.Keyword != null && keyword.Keyword.Trim().ToLower() == term));
+        var buttons = Answers.Buttons(query.Answer);
+        if (buttons.Length > 0)
+            images = term.Length > 0
+                ? images.Where(image => context.AnnotatedMedDatas.Any(answer => answer.MedDataId == image.Id && answer.ExtractedKeyword != null
+                    && answer.ExtractedKeyword.Trim().ToLower() == term && buttons.Contains(answer.PressedButton)))
+                : images.Where(image => context.AnnotatedMedDatas.Any(answer => answer.MedDataId == image.Id && buttons.Contains(answer.PressedButton)));
+
         var student = AdminData.Clean(query.StudentStatus);
         if (student.Length > 0)
         {
@@ -360,6 +376,7 @@ public sealed class AdminQueryService
         if (row == null) return null;
         var email = row.Person.Email ?? "";
         List<ParticipantWork> work;
+        var answersByKind = ParticipantAnswers.None;
         if (row.Person.IsStudent)
         {
             work = (await context.AnnotatedByStudentsMedDatas.AsNoTracking().Where(group => group.Email == email)
@@ -372,7 +389,7 @@ public sealed class AdminQueryService
         else
         {
             var answers = await context.AnnotatedMedDatas.AsNoTracking().Where(answer => answer.Email == email)
-                .Select(answer => new { answer.MedDataId, answer.Speciality, answer.Modality, answer.ExtractedKeyword, answer.CreatedAt })
+                .Select(answer => new { answer.MedDataId, answer.Speciality, answer.Modality, answer.ExtractedKeyword, answer.CreatedAt, answer.PressedButton })
                 .ToListAsync(cancellationToken);
             var ids = answers.Select(answer => answer.MedDataId).Distinct().ToList();
             var terms = (await context.MedDataKeywords.AsNoTracking()
@@ -385,41 +402,48 @@ public sealed class AdminQueryService
                 var answered = group.Select(answer => answer.ExtractedKeyword?.Trim()).Distinct()
                     .Count(term => term != null && terms.GetValueOrDefault(group.Key)?.Contains(term) == true);
                 return new ParticipantWork(group.Key, group.First().Speciality, group.First().Modality, answered, total,
-                    total > 0 && answered == total, row.LockedImages.Contains(group.Key), group.Max(answer => answer.CreatedAt));
+                    total > 0 && answered == total, row.LockedImages.Contains(group.Key), group.Max(answer => answer.CreatedAt),
+                    Outlined: group.Count(answer => answer.PressedButton == Answers.SaveButton),
+                    NotVisible: group.Count(answer => answer.PressedButton == Answers.NotVisibleButton),
+                    Uncertain: group.Count(answer => answer.PressedButton == Answers.UncertainButton));
             }).ToList();
+            // Cases they skipped ("Skip the case"): their answers there left the results when they skipped, so these join the
+            // list on their own, dated when they skipped.
+            var skips = (await context.ImageSkips.AsNoTracking().Where(skip => skip.UserId == id)
+                    .Select(skip => new { skip.MedDataId, skip.CreatedAt }).ToListAsync(cancellationToken))
+                .GroupBy(skip => skip.MedDataId).ToDictionary(group => group.Key, group => group.Max(skip => skip.CreatedAt));
+            work = work.Select(item => skips.ContainsKey(item.ImageId) ? item with { Skipped = true } : item).ToList();
+            work.AddRange(skips.Where(skip => work.All(item => item.ImageId != skip.Key))
+                .Select(skip => new ParticipantWork(skip.Key, null, null, 0, 0, false, false, skip.Value, Skipped: true)));
+            answersByKind = new ParticipantAnswers(answers.Count(answer => answer.PressedButton == Answers.SaveButton),
+                answers.Count(answer => answer.PressedButton == Answers.NotVisibleButton),
+                answers.Count(answer => answer.PressedButton == Answers.UncertainButton), skips.Count);
         }
         foreach (var locked in row.LockedImages.Where(id => work.All(item => item.ImageId != id)))
             work.Add(new ParticipantWork(locked, null, null, 0, 0, false, true, null));
-        return new ParticipantDetail(row, OrderWork(work));
+        // Every row carries the image's own categories, for the list's filters.
+        var workIds = work.Select(item => item.ImageId).ToList();
+        var labels = await context.MedDatas.AsNoTracking().Where(image => workIds.Contains(image.Id))
+            .Select(image => new { image.Id, image.Speciality, image.Modality, image.BodyRegion }).ToDictionaryAsync(image => image.Id, cancellationToken);
+        work = work.Select(item => labels.TryGetValue(item.ImageId, out var label)
+            ? item with { Speciality = label.Speciality ?? item.Speciality, Modality = label.Modality ?? item.Modality, BodyRegion = label.BodyRegion }
+            : item).ToList();
+        return new ParticipantDetail(row, OrderWork(work), answersByKind);
     }
 
     /// <summary>
-    /// The previous and next image in a participant's Images worked on list, for stepping through their work from the
-    /// image page. Same images and order as <see cref="GetParticipantAsync"/>, without the figures that page works out.
+    /// The previous and next image in a participant's Images worked on list, with that list's filters, for stepping
+    /// through their work from the image page. Built from <see cref="GetParticipantAsync"/>, so both always agree.
     /// </summary>
-    public async Task<ParticipantImageSteps?> GetParticipantImageStepsAsync(string participantId, int imageId, CancellationToken cancellationToken = default)
+    public async Task<ParticipantImageSteps?> GetParticipantImageStepsAsync(string participantId, int imageId, WorkQuery? filters = null,
+        CancellationToken cancellationToken = default)
     {
-        var people = await AdminData.LoadPeopleAsync(context, cancellationToken);
-        var person = people.ById(participantId);
-        if (person == null || person.Role is not ("Professional" or "Medical_Student")) return null;
-        var email = person.Email ?? "";
-        var saved = person.IsStudent
-            ? await context.AnnotatedByStudentsMedDatas.AsNoTracking().Where(group => group.Email == email).GroupBy(group => group.MedDataId)
-                .Select(group => new { ImageId = group.Key, Last = group.Max(item => item.CreatedAt) }).ToListAsync(cancellationToken)
-            : await context.AnnotatedMedDatas.AsNoTracking().Where(answer => answer.Email == email).GroupBy(answer => answer.MedDataId)
-                .Select(group => new { ImageId = group.Key, Last = group.Max(item => item.CreatedAt) }).ToListAsync(cancellationToken);
-        var images = context.MedDatas.AsNoTracking().Where(image => image.ExcludedAt == null);
-        var locked = (await (person.IsStudent
-                ? images.Where(image => image.LockedByStudentUserId == participantId)
-                : images.Where(image => image.LockedByUserId == participantId))
-            .Select(image => image.Id).ToListAsync(cancellationToken)).ToHashSet();
-        var work = saved.Select(item => new ParticipantWork(item.ImageId, null, null, 0, 0, false, locked.Contains(item.ImageId), item.Last)).ToList();
-        work.AddRange(locked.Where(id => work.All(item => item.ImageId != id)).Select(id => new ParticipantWork(id, null, null, 0, 0, false, true, null)));
-        var order = OrderWork(work).Select(item => item.ImageId).ToList();
-        var index = order.IndexOf(imageId);
-        return new ParticipantImageSteps(person, index + 1, order.Count,
-            index > 0 ? order[index - 1] : null,
-            index >= 0 && index < order.Count - 1 ? order[index + 1] : null);
+        var detail = await GetParticipantAsync(participantId, cancellationToken);
+        if (detail == null) return null;
+        filters ??= new WorkQuery();
+        var order = filters.Apply(detail.Work).Select(item => item.ImageId).ToList();
+        var steps = ImageListSteps.For(order, imageId, PageSize);
+        return new ParticipantImageSteps(detail.Row.Person, steps.Position, steps.Count, steps.PreviousId, steps.NextId, filters.ActiveFilters > 0);
     }
 
     // A participant's Images worked on list: current locks first, then the most recent saves. The image id settles ties,
@@ -487,7 +511,7 @@ public sealed class AdminQueryService
                 if (!answered.TryGetValue((imageId, group.Key), out var buttons)) continue;
                 done++;
                 if (buttons.Contains(AdminData.SaveButton)) outlined++;
-                else if (buttons.Contains("Not Visible/Abstract")) notVisible++;
+                else if (buttons.Contains(Answers.NotVisibleButton)) notVisible++;
                 else uncertain++;
             }
             return new TermRow(shown, images, done, outlined, notVisible, uncertain);
@@ -496,14 +520,17 @@ public sealed class AdminQueryService
         var search = query.Search?.Trim();
         if (!string.IsNullOrEmpty(search)) rows = rows.Where(row => row.Term.Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
         var summary = new TermSummary(rows.Count, rows.Count(row => row.AnsweredImages > 0), rows.Count(row => row.AnsweredImages == row.Images),
-            rows.Sum(row => row.Images), rows.Sum(row => row.AnsweredImages));
+            rows.Sum(row => row.Images), rows.Sum(row => row.AnsweredImages), rows.Count(row => row.Outlined > 0), rows.Count(row => row.NotVisible > 0),
+            rows.Count(row => row.Uncertain > 0));
         var statuses = AdminData.Clean(query.Status);
         if (statuses.Length > 0) rows = rows.Where(row => statuses.Contains(row.Status)).ToList();
+        var kinds = AdminData.Clean(query.Answer);
+        if (kinds.Length > 0) rows = rows.Where(row => kinds.Any(row.AnsweredAs)).ToList();
         IEnumerable<TermRow> ordered = query.Sort switch
         {
-            "term" => rows.OrderBy(row => row.Term, StringComparer.OrdinalIgnoreCase),
+            "images" => rows.OrderByDescending(row => row.Images).ThenBy(row => row.Term, StringComparer.OrdinalIgnoreCase),
             "left" => rows.OrderByDescending(row => row.Left).ThenByDescending(row => row.Images).ThenBy(row => row.Term, StringComparer.OrdinalIgnoreCase),
-            _ => rows.OrderByDescending(row => row.Images).ThenBy(row => row.Term, StringComparer.OrdinalIgnoreCase)
+            _ => rows.OrderBy(row => row.Term, StringComparer.OrdinalIgnoreCase).ThenBy(row => row.Term, StringComparer.Ordinal)
         };
         var page = ClampPage(query.Page, rows.Count);
         return (new Paged<TermRow>(ordered.Skip((page - 1) * PageSize).Take(PageSize).ToList(), page, PageSize, rows.Count), summary);
@@ -581,7 +608,7 @@ public sealed class AdminQueryService
         var theirs = modalities.Length == 0 && specialities.Length == 0 && bodyRegions.Length == 0;
         if (theirs) (modalities, specialities, bodyRegions) = (person.Filters.Modalities, person.Filters.Specialities, person.Filters.BodyRegions);
         var complete = detail.Work.Where(item => item.Complete).Select(item => item.ImageId).ToHashSet();
-        var started = detail.Work.Where(item => !item.Complete).Select(item => item.ImageId).ToHashSet();
+        var started = detail.Work.Where(item => !item.Complete && !item.Skipped).Select(item => item.ImageId).ToHashSet();
         var skipped = await SkippedAsync(person, cancellationToken);
         var rows = (await ImageFactsAsync(cancellationToken)).Where(image => image.EligibleFor(person.IsStudent))
             .Where(image => (modalities.Length == 0 || modalities.Contains(image.Modality))
@@ -773,7 +800,7 @@ public sealed class AdminQueryService
         return new MetadataCheckSummary(
             MetadataCheck.Fields.Select(field => new MetadataFieldSummary(field, Count(field, MetadataCheck.Correct),
                 Count(field, MetadataCheck.Corrected), Count(field, MetadataCheck.CannotTell))).ToList(),
-            added.OrderBy(item => Array.IndexOf(MetadataCheck.Fields, item.Field)).ThenByDescending(item => item.Uses).ThenBy(item => item.Value)
+            added.OrderBy(item => Array.IndexOf(MetadataCheck.Fields, item.Field)).ThenBy(item => item.Value, StringComparer.OrdinalIgnoreCase)
                 .Select(item => new AddedMetadataValue(item.Field, item.Value, item.Uses)).ToList(),
             photoImages);
     }
@@ -859,7 +886,7 @@ public sealed class AdminQueryService
     private static IReadOnlyList<CategoryProgress> Categories(IEnumerable<ImageFact> images, Func<ImageFact, string> key) =>
         images.GroupBy(image => key(image).Length > 0 ? key(image) : "(missing)")
             .Select(group => new CategoryProgress(group.Key, group.Count(), Progress(group.ToList(), false), Progress(group.ToList(), true)))
-            .OrderByDescending(item => item.Images).ThenBy(item => item.Value).ToList();
+            .OrderBy(item => item.Value, StringComparer.OrdinalIgnoreCase).ToList();
 
     private static IReadOnlyList<ActivityBucket> Hourly(IEnumerable<DateTime> specialist, IEnumerable<DateTime> student)
     {

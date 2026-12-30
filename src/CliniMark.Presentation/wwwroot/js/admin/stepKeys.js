@@ -1,5 +1,5 @@
-// The left and right arrow keys step through a participant's images on the admin image page, like its Previous and
-// Next buttons (_ParticipantSteps.cshtml). Keys are left alone where arrows already do something (text, lists, radio
+// The left and right arrow keys step through the list the admin image page was opened from (a participant's images, or
+// the Images page with its filters), like its Previous and Next buttons (_ImageSteps.cshtml). Keys are left alone where arrows already do something (text, lists, radio
 // buttons such as "Colour by"), with a modifier held, and while a dialog is open. Checkboxes and buttons don't use them.
 (function (root) {
   "use strict";

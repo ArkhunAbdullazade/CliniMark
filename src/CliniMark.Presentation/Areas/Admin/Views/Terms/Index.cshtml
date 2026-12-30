@@ -1,10 +1,22 @@
 @model TermsViewModel
 @{
     ViewData["Title"] = "Medical terms";
-    ViewData["Subtitle"] = "Every distinct medical term of the study's images, counted once however many images list it. A term is annotated on an image once a specialist answered it there.";
+    ViewData["Subtitle"] = "Every distinct medical term of the study's images, A to Z, counted once however many images list it. A term is annotated on an image once a specialist answered it there: outlined, Not visible / Abstract, or Uncertain.";
     var q = Model.Query;
     var sum = Model.Summary;
     var statusOptions = new List<(string, string)> { (TermQuery.NotYet, "Not annotated yet"), (TermQuery.Some, "Annotated on some of its images"), (TermQuery.All, "Annotated on all its images") };
+    // The three answers of the annotation platform.
+    var answerOptions = new List<(string, string)> { (Answers.Outlined, "Outlined (saved)"), (Answers.NotVisible, "Not visible / Abstract"), (Answers.Uncertain, "Uncertain") };
+    // A term opens the Images page for that exact term, keeping this page's category filters (and the answers chosen here),
+    // so its images can be stepped through with Previous and Next.
+    string Images(string term)
+    {
+        var pairs = new List<KeyValuePair<string, string>> { new("term", term) };
+        foreach (var (key, values) in new[] { ("speciality", q.Speciality), ("modality", q.Modality), ("bodyRegion", q.BodyRegion), ("answer", q.Answer) })
+            pairs.AddRange(values.Where(value => !string.IsNullOrWhiteSpace(value)).Select(value => new KeyValuePair<string, string>(key, value)));
+        return Url.Action("Index", "Images") + new Microsoft.AspNetCore.Http.Extensions.QueryBuilder(pairs).ToQueryString();
+    }
+    string WithAnswer(string kind) => AdminUi.With(Context.Request, "answer", kind);
     static string Width(int part, int whole) => (whole == 0 ? 0 : Math.Round(part * 100.0 / whole, 1)).ToString(System.Globalization.CultureInfo.InvariantCulture) + "%";
 }
 
@@ -12,13 +24,19 @@
     <div class="image-count" aria-live="polite">
         <div>
             <span class="image-count-value">@sum.Terms.ToString("N0")</span>
-            <span class="image-count-label">unique @(sum.Terms == 1 ? "term" : "terms") @(q.ActiveFilters - (q.Status.Length > 0 ? 1 : 0) > 0 ? "match these filters" : "in the study")</span>
+            <span class="image-count-label">unique @(sum.Terms == 1 ? "term" : "terms") @(q.CategoryFilters > 0 ? "match these filters" : "in the study")</span>
         </div>
         <div class="image-count-split">
             <span><strong>@sum.Annotated.ToString("N0")</strong> annotated (@AdminUi.Percent(sum.Annotated, sum.Terms))</span>
             <span><strong>@sum.NotYet.ToString("N0")</strong> not annotated yet</span>
             <span><strong>@sum.FullyAnnotated.ToString("N0")</strong> annotated on all their images</span>
             <span><strong>@sum.AnsweredPairs.ToString("N0")</strong> of @sum.Pairs.ToString("N0") term–image pairs answered</span>
+        </div>
+        <div class="image-count-split term-answer-split">
+            <span class="muted">Answered at least once as:</span>
+            <a href="@WithAnswer(Answers.Outlined)"><strong>@sum.OutlinedTerms.ToString("N0")</strong> outlined</a>
+            <a href="@WithAnswer(Answers.NotVisible)"><strong>@sum.NotVisibleTerms.ToString("N0")</strong> Not visible / Abstract</a>
+            <a href="@WithAnswer(Answers.Uncertain)"><strong>@sum.UncertainTerms.ToString("N0")</strong> Uncertain</a>
         </div>
     </div>
     <div class="filter-toggle d-sm-none">
@@ -35,12 +53,13 @@
         <partial name="_MultiSelect" model='MultiSelectModel.For("modality", "Modality", Model.Categories.Modalities, q.Modality)' />
         <partial name="_MultiSelect" model='MultiSelectModel.For("bodyRegion", "Body region", Model.Categories.BodyRegions, q.BodyRegion)' />
         <partial name="_MultiSelect" model='new MultiSelectModel("status", "Annotated", statusOptions, q.Status.ToHashSet(), "Any")' />
+        <partial name="_MultiSelect" model='new MultiSelectModel("answer", "Answered as", answerOptions, q.Answer.ToHashSet(), "Any")' />
         <div>
             <label class="form-label" for="sort">Order</label>
             <select class="form-select form-select-sm" id="sort" name="sort" data-autosubmit>
-                <option value="" selected="@(q.Sort is not ("left" or "term"))">Most images first</option>
+                <option value="" selected="@(q.Sort is not ("left" or "images"))">A to Z</option>
+                <option value="images" selected="@(q.Sort == "images")">Most images first</option>
                 <option value="left" selected="@(q.Sort == "left")">Most still to annotate first</option>
-                <option value="term" selected="@(q.Sort == "term")">A to Z</option>
             </select>
         </div>
         <div class="filter-actions">
@@ -64,8 +83,8 @@
                         <th>Annotated</th>
                         <th class="num">Left</th>
                         <th class="num d-none d-md-table-cell">Outlined</th>
-                        <th class="num d-none d-md-table-cell">Not visible</th>
-                        <th class="num d-none d-md-table-cell">Uncertain</th>
+                        <th class="num d-none d-sm-table-cell">Not visible</th>
+                        <th class="num d-none d-sm-table-cell">Uncertain</th>
                         <th class="d-none d-sm-table-cell">Status</th>
                     </tr>
                 </thead>
@@ -73,7 +92,7 @@
                     @foreach (var row in Model.Rows.Items)
                     {
                         <tr>
-                            <td class="term-name"><a href="@Url.Action("Index", "Images", new { search = row.Term })" title="Images listing this term">@row.Term</a></td>
+                            <td class="term-name"><a href="@Images(row.Term)" title="Images listing this term@(q.Answer.Length > 0 ? ", answered as chosen" : "")">@row.Term</a></td>
                             <td class="num">@row.Images</td>
                             <td class="coverage-cell">
                                 <div class="balance-bar" role="img" aria-label="Annotated on @row.AnsweredImages of @row.Images images"><span style="width:@Width(row.AnsweredImages, row.Images)"></span></div>
@@ -81,8 +100,8 @@
                             </td>
                             <td class="num fw-semibold">@(row.Left > 0 ? row.Left.ToString() : "—")</td>
                             <td class="num d-none d-md-table-cell">@row.Outlined</td>
-                            <td class="num d-none d-md-table-cell">@row.NotVisible</td>
-                            <td class="num d-none d-md-table-cell">@row.Uncertain</td>
+                            <td class="num d-none d-sm-table-cell">@row.NotVisible</td>
+                            <td class="num d-none d-sm-table-cell">@row.Uncertain</td>
                             <td class="d-none d-sm-table-cell">
                                 @switch (row.Status)
                                 {

@@ -29,12 +29,14 @@ test('sign-ups accumulate per role',()=>{
   assert.deepEqual(shaped.student,[1,1,1]);
 });
 
-test('category series sorts by total and drops values with nothing for the role',()=>{
+test('category series lists values A to Z by label and drops values with nothing for the role',()=>{
   const items=[
-    {value:'ct',specialist:{done:1,active:0,open:1},student:{done:0,active:0,open:0}},
-    {value:'mri',specialist:{done:2,active:1,open:3},student:{done:1,active:0,open:0}}];
-  assert.deepEqual(charts.categorySeries(items,'specialist').labels,['mri','ct']);
-  assert.deepEqual(charts.categorySeries(items,'student'),{labels:['mri'],done:[1],active:[0],open:[0]});
+    {value:'x-ray',label:'X-ray',specialist:{done:9,active:0,open:9},student:{done:0,active:0,open:0}},
+    {value:'ct',label:'CT',specialist:{done:1,active:0,open:1},student:{done:0,active:0,open:0}},
+    {value:'mri',label:'MRI',specialist:{done:2,active:1,open:3},student:{done:1,active:0,open:0}},
+    {value:'angiography',specialist:{done:0,active:0,open:1},student:{done:0,active:0,open:0}}];
+  assert.deepEqual(charts.categorySeries(items,'specialist').labels,['angiography','CT','MRI','X-ray']);
+  assert.deepEqual(charts.categorySeries(items,'student'),{labels:['MRI'],done:[1],active:[0],open:[0]});
 });
 
 const shape=JSON.stringify({version:1,coordinateSystem:'image-pixels',imageWidth:1000,imageHeight:500,

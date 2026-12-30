@@ -33,8 +33,9 @@ public class ParticipantsController(AdminQueryService queries, AssignmentAdminSe
     }
 
     // The breakdown's categories come from the page's own filters; none chosen means the participant's own selection.
+    // The Images worked on list has its own filters (WorkQuery, w… keys), kept apart from the breakdown's.
     public async Task<IActionResult> Details(string id, [FromQuery] string[]? modality, [FromQuery] string[]? speciality,
-        [FromQuery] string[]? bodyRegion, CancellationToken cancellationToken)
+        [FromQuery] string[]? bodyRegion, [FromQuery] WorkQuery work, CancellationToken cancellationToken)
     {
         var detail = await queries.GetParticipantAsync(id, cancellationToken);
         if (detail == null) return NotFound();
@@ -47,7 +48,8 @@ public class ParticipantsController(AdminQueryService queries, AssignmentAdminSe
             await queries.GetParticipantBreakdownAsync(detail, modality, speciality, bodyRegion, cancellationToken),
             await queries.GetPrioritiesAsync(person, cancellationToken),
             await queries.GetCategoryOptionsAsync(cancellationToken),
-            people.Where(other => other.Id != person.Id && other.Role == person.Role).OrderBy(other => other.DisplayName).ToList()));
+            people.Where(other => other.Id != person.Id && other.Role == person.Role).OrderBy(other => other.DisplayName).ToList(),
+            work, work.Apply(detail.Work)));
     }
 
     /// <summary>Adds a step (any values per category, and optionally a count of images) to the end of the participant's image order.</summary>

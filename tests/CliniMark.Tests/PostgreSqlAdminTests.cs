@@ -200,7 +200,9 @@ public sealed class PostgreSqlAdminTests
             // Nothing is complete yet: the two combinations needing two images come first, the one with more open images ahead.
             Assert.Equal(["cardiology", "neurology", "orthopedics"], analysis.Gaps.Select(gap => gap.Speciality));
             var (terms, termSummary) = await queries.GetTermsAsync(new TermQuery { Modality = ["ct", "mri"] });
-            Assert.Equal(new TermSummary(1, 1, 0, 4, 1), termSummary);
+            Assert.Equal(new TermSummary(1, 1, 0, 4, 1, 1, 0, 0), termSummary);
+            Assert.Equal([3], (await queries.GetImagesAsync(new ImageQuery { Term = "Finding ", Answer = [Answers.Outlined] })).Items.Select(row => row.Id));
+            Assert.Equal(new ImageListSteps(2, 2, 1, null, 1), await queries.GetImageListStepsAsync(new ImageQuery { Speciality = ["cardiology"] }, 2));
             Assert.Equal((4, 1, 1), (terms.Items.Single().Images, terms.Items.Single().AnsweredImages, terms.Items.Single().Outlined));
             var detail = (await queries.GetParticipantAsync(first.Id))!;
             var breakdown = await queries.GetParticipantBreakdownAsync(detail, null, null, null);

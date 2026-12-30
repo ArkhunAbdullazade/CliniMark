@@ -25,6 +25,11 @@
         </div>
     </div>
     <form class="filter-bar" method="get" action="@Url.Action("Details", new { id = person.Id })#by-category">
+        @* Keeps the Images worked on filters while these change. *@
+        @foreach (var pair in Model.Work.Pairs())
+        {
+            <input type="hidden" name="@pair.Key" value="@pair.Value" />
+        }
         <partial name="_MultiSelect" model='MultiSelectModel.For("modality", "Modality", Model.Categories.Modalities, b.TheirSelection ? null : b.Modalities, allLabel, "bd-modality")' />
         <partial name="_MultiSelect" model='MultiSelectModel.For("speciality", "Speciality", Model.Categories.Specialities, b.TheirSelection ? null : b.Specialities, allLabel, "bd-speciality")' />
         <partial name="_MultiSelect" model='MultiSelectModel.For("bodyRegion", "Body region", Model.Categories.BodyRegions, b.TheirSelection ? null : b.BodyRegions, allLabel, "bd-bodyRegion")' />

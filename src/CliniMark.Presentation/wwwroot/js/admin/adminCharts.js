@@ -65,13 +65,14 @@
     };
   }
 
+  // Values in alphabetical order of their display label (the study team asked for A to Z everywhere, 2026-12-30).
   function categorySeries(items, role) {
-    const rows = (items || []).map(item => ({ value: item.value, ...item[role] }))
+    const rows = (items || []).map(item => ({ value: item.value, label: item.label || item.value, ...item[role] }))
       .map(row => ({ ...row, total: row.done + row.active + row.open }))
       .filter(row => row.total > 0)
-      .sort((a, b) => b.total - a.total || a.value.localeCompare(b.value));
+      .sort((a, b) => a.label.localeCompare(b.label, "en", { sensitivity: "base" }));
     return {
-      labels: rows.map(row => row.value),
+      labels: rows.map(row => row.label),
       done: rows.map(row => row.done),
       active: rows.map(row => row.active),
       open: rows.map(row => row.open)

@@ -14,6 +14,7 @@
         categories = s.Categories.ToDictionary(pair => pair.Key, pair => pair.Value.Select(item => new
         {
             value = item.Value,
+            label = AdminUi.Label(item.Value),
             specialist = new { done = item.Specialist.Done, active = item.Specialist.InProgress, open = item.Specialist.Open },
             student = new { done = item.Student.Done, active = item.Student.InProgress, open = item.Student.Open }
         }))
@@ -65,72 +66,21 @@
     </dl>
 </section>
 
-<div class="admin-grid admin-grid-2 mb-3">
-    <section class="admin-card">
-        <div class="admin-card-header">
-            <div>
-                <h2 class="admin-card-title">Annotation activity</h2>
-                <p class="admin-card-note">Saved specialist answers, in your local time</p>
-            </div>
-            <div class="btn-group btn-group-sm" role="group" aria-label="Activity range">
-                <input type="radio" class="btn-check" name="activity-range" id="range-days" value="days" checked>
-                <label class="btn btn-outline-secondary" for="range-days">Per day</label>
-                <input type="radio" class="btn-check" name="activity-range" id="range-hours" value="hours">
-                <label class="btn btn-outline-secondary" for="range-hours">Last 48 h</label>
-            </div>
+<section class="admin-card mb-3">
+    <div class="admin-card-header">
+        <div>
+            <h2 class="admin-card-title">Annotation activity</h2>
+            <p class="admin-card-note">Saved specialist answers, in your local time</p>
         </div>
-        <div class="admin-card-body"><div class="chart-box"><canvas id="activity-chart" aria-label="Annotation activity chart"></canvas></div></div>
-    </section>
-    <section class="admin-card">
-        <div class="admin-card-header">
-            <div>
-                <h2 class="admin-card-title">Things to check</h2>
-                <p class="admin-card-note">Gaps that would leave images or people without work</p>
-            </div>
+        <div class="btn-group btn-group-sm" role="group" aria-label="Activity range">
+            <input type="radio" class="btn-check" name="activity-range" id="range-days" value="days" checked>
+            <label class="btn btn-outline-secondary" for="range-days">Per day</label>
+            <input type="radio" class="btn-check" name="activity-range" id="range-hours" value="hours">
+            <label class="btn btn-outline-secondary" for="range-hours">Last 48 h</label>
         </div>
-        <div class="admin-card-body">
-            <ul class="warning-list">
-                @if (s.UnreachableSpecialistImages > 0 && s.Specialists > 0)
-                {
-                    <li><i class="bi bi-exclamation-triangle text-warning"></i><span><strong>@s.UnreachableSpecialistImages</strong> open specialist images match no specialist's selections, so nobody will be offered them.</span></li>
-                }
-                @if (s.NothingLeft.Count > 0)
-                {
-                    <li>
-                        <i class="bi bi-hourglass-bottom text-primary"></i>
-                        <span><strong>@s.NothingLeft.Count</strong> @(s.NothingLeft.Count == 1 ? "specialist has" : "specialists have") no images left for their selections:
-                            @foreach (var person in s.NothingLeft.Take(8))
-                            {
-                                <a class="me-1" asp-controller="Participants" asp-action="Details" asp-route-id="@person.Id">@person.Name</a>
-                            }
-                            @if (s.NothingLeft.Count > 8) { <span class="muted">and @(s.NothingLeft.Count - 8) more</span> }
-                        </span>
-                    </li>
-                }
-                @if (s.ImagesMissingUrl > 0)
-                {
-                    <li><i class="bi bi-link-45deg text-danger"></i><span><strong>@s.ImagesMissingUrl</strong> images have no link and are never shown.</span></li>
-                }
-                @if (s.ImagesMissingKeywords > 0)
-                {
-                    <li><i class="bi bi-tags text-secondary"></i><span><strong>@s.ImagesMissingKeywords</strong> images have no terms, so no specialist is given them.</span></li>
-                }
-                @if (s.StaleLocks > 0)
-                {
-                    <li><i class="bi bi-lock text-danger"></i><span><a asp-controller="Locks" asp-action="Index"><strong>@s.StaleLocks</strong> stale @(s.StaleLocks == 1 ? "lock" : "locks")</a> @(s.StaleLocks == 1 ? "is" : "are") waiting for a decision.</span></li>
-                }
-                @if (s.Specialists == 0)
-                {
-                    <li><i class="bi bi-info-circle text-secondary"></i><span>No specialists have signed up yet.</span></li>
-                }
-            </ul>
-            @if (s.UnreachableSpecialistImages + s.NothingLeft.Count + s.ImagesMissingUrl + s.ImagesMissingKeywords + s.StaleLocks == 0 && s.Specialists > 0)
-            {
-                <div class="empty-state py-3"><i class="bi bi-check-circle"></i>Nothing needs attention right now.</div>
-            }
-        </div>
-    </section>
-</div>
+    </div>
+    <div class="admin-card-body"><div class="chart-box"><canvas id="activity-chart" aria-label="Annotation activity chart"></canvas></div></div>
+</section>
 
 <section class="admin-card mb-3">
     <div class="admin-card-header">

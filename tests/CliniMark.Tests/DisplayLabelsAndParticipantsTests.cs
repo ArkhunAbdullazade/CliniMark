@@ -8,16 +8,17 @@ namespace CliniMark.Tests;
 
 public class DisplayLabelsAndParticipantsTests
 {
-    // The researcher's labels (app_labels/label_vocabulary.csv, app-labels-1.1.0, scope "annotation").
+    // The researcher's labels (app_labels/label_vocabulary.csv, app-labels-1.1.0, scope "annotation"), without the two the
+    // researcher retired on 2026-12-30 (Whole Body, Obstetrics/Gynecology), whose images left the study.
     private static readonly string[] VocabularyBodyRegions =
     [
         "Chest and Thorax", "Abdomen", "Brain", "Head and Neck", "Unknown", "Pelvis", "Lower extremity", "Spine", "Vascular",
-        "Upper Extremity", "Skin and Soft tissue", "Eye orbit", "Breast", "Whole Body"
+        "Upper Extremity", "Skin and Soft tissue", "Eye orbit", "Breast"
     ];
     private static readonly string[] VocabularySpecialities =
     [
         "Gastroenterology/Hepatology", "Neurology/Neurosurgery", "Pulmonology", "Oncology", "Orthopedics", "Surgery", "Cardiology",
-        "Vascular diseases", "Urology/Nephrology", "Dentistry", "Infectious diseases", "Obstetrics/Gynecology", "Pediatrics",
+        "Vascular diseases", "Urology/Nephrology", "Dentistry", "Infectious diseases", "Pediatrics",
         "Emergency/Critical Care", "Endocrinology", "Dermatology", "Ophthalmology", "Otorhinolaryngology", "Hematology",
         "Immunology/Allergies", "Unknown"
     ];
@@ -30,6 +31,8 @@ public class DisplayLabelsAndParticipantsTests
         Assert.Equal(VocabularySpecialities.Order(), ImageFilterOptions.Specialities.Order());
         Assert.Equal(VocabularyModalities.Order(), ImageFilterOptions.ImageModalities.Order());
         Assert.DoesNotContain("Clinical photographs", ImageFilterOptions.ImageModalities); // NEJM only, not in the app yet
+        Assert.DoesNotContain("Whole Body", ImageFilterOptions.BodyRegions); // retired 2026-12-30
+        Assert.DoesNotContain("Obstetrics/Gynecology", ImageFilterOptions.Specialities);
         Assert.Equal("Unknown", ImageFilterOptions.BodyRegions[^1]);
         Assert.Equal("Unknown", ImageFilterOptions.Specialities[^1]);
     }
