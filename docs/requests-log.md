@@ -598,3 +598,13 @@ Decisions: the participant removals were done by the study lead; backups stay as
 
 Decisions: the report is kept in a local folder of the app that git ignores (not in the repo), and a reminder to re-analyse it when annotation ends and paper drafting begins is kept outside the repo.
 
+
+**2026-12-30, late evening**
+
+> I see that we lost 6 annotated images as a result of our latest changes, why?
+
+> 1. add those 6 annotated images back into studies, but assign them to the speciality the most closely related to Obstetrics/Gynecology, under also the most closely related filters for modality and body region. 
+>
+> 2. now, let's further brainstoorm on the Progress panel for clinicians, I think at the moment it is very raw and with minimal info. First we need a big picture of what makes sense to show clinicians, out of everything we are tracking on Admins page, plus anything additional which might make sense for them, and also, anything to encourage, motivate them to work more or faster or more frequently
+
+Decisions: the 6 images (263, 264, 302, 364, 665, 666) had been finished by one specialist before Obstetrics/Gynecology was retired. They are back in the study through `deployment/data-2026-12-30b-restore-finished-obgyn.sql`, applied to live after a backup. Modality and body region stay as they were, because the specialist confirmed both in the label check and both are still offered. The new speciality was chosen from word counts on each image's own text, without reading the text: Oncology for 263, 264, 302, 665 and 666 (uterine or ovarian masses, ovarian teratoma), and Emergency/Critical Care for 364 (CT in pregnancy, no disease words). Their saved answers carry the new speciality too, and the admin log records the old and new value. The "Your progress" panel is reopened for discussion before any further build.
