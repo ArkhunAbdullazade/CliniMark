@@ -582,3 +582,35 @@ Decisions: read as "no requirement to select something in all 3 categories" (the
 > 10. on the Medical Terms page, we must add an option "Not Visible/Abstract", and "Uncertain", as it is in our annotation platform. Participants select these options at times, and I wanna be able to see what medical terms fell under these categories.
 
 Decisions: "delete" images = take them out of the study as "Remove from study" does (saved answers kept, reversible per image), by a reviewed data script; participants' selections left as they are; the whole "Things to check" card removed; A to Z by the name shown for every list of category values and the Medical terms table by default, while the Analysis page keeps its ranking (its purpose); the image page's Previous/Next follow the list it was opened from, with that list's filters; a participant's answer counts are their current saved answers by button plus the cases they skipped, and skipped cases join Images worked on; items 7 and 8 answered in writing, not built. Test site first.
+
+**2026-12-30, evening** (after the release above went live)
+
+> go live 
+>
+> regarding still waiting from before: 
+> 1. i already removed all whom needed
+> 2. keep backing up principle as it is now, no need to change anything
+> 3. dont delete pelvis images. Let's test "Your progress" panel inside the annotation app. No monthly emailing needed. And regarding point 7 with subcategories - I will analyze these and if any changed needed, will let you know later
+
+Decisions: the participant removals were done by the study lead; backups stay as they are; Pelvis images with gynaecological anatomy stay in the study; "Your progress" is for specialists (students have their own page and no work on the live site yet), on the test site first, with the specialist's own figures, eight weeks of completed images, the parts of their filters most in need, and the whole study's progress, never naming or comparing another participant, and the clinician count hidden below three; the subcategory analysis waits for the study lead.
+
+> I read your report on subcategories. I don't wanna make any changes now, but once the entire annotation process is completed, I would like to come back to this report of yours and possibly follow your suggestions and introduce new categories and subcategories. i want you to save this report somewhere inside MedAnnotate_app, maybe not pushing it to the repo, but definitely to save it in the long term memory so that you remind me once all annotations are complete and we begin paper drafting process. We must then reanalize your suggestions
+
+Decisions: the report is kept in a local folder of the app that git ignores (not in the repo), and a reminder to re-analyse it when annotation ends and paper drafting begins is kept outside the repo.
+
+
+**2026-12-30, late evening**
+
+> I see that we lost 6 annotated images as a result of our latest changes, why?
+
+> 1. add those 6 annotated images back into studies, but assign them to the speciality the most closely related to Obstetrics/Gynecology, under also the most closely related filters for modality and body region. 
+>
+> 2. now, let's further brainstoorm on the Progress panel for clinicians, I think at the moment it is very raw and with minimal info. First we need a big picture of what makes sense to show clinicians, out of everything we are tracking on Admins page, plus anything additional which might make sense for them, and also, anything to encourage, motivate them to work more or faster or more frequently
+
+Decisions: the 6 images (263, 264, 302, 364, 665, 666) had been finished by one specialist before Obstetrics/Gynecology was retired. They are back in the study through `deployment/data-2026-12-30b-restore-finished-obgyn.sql`, applied to live after a backup. Modality and body region stay as they were, because the specialist confirmed both in the label check and both are still offered. The new speciality was chosen from word counts on each image's own text, without reading the text: Oncology for 263, 264, 302, 665 and 666 (uterine or ovarian masses, ovarian teratoma), and Emergency/Critical Care for 364 (CT in pregnancy, no disease words). Their saved answers carry the new speciality too, and the admin log records the old and new value.
+
+**2026-12-31**
+
+> I decided that for now we don't need any progress report or to share anything with clinicians, so forget about it all
+
+Decisions: the "Your progress" panel is dropped and never went live; the test site is back on the live version. Nothing about progress is shared with clinicians.
