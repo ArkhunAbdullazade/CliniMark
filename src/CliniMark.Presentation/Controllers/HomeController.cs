@@ -16,15 +16,18 @@ public class HomeController : Controller
     private readonly IMedDataRepository medDataRepository;
     private readonly UserManager<User> userManager;
     private readonly ILogger<HomeController> logger;
+    private readonly ParticipantProgressService progress;
 
     public HomeController(
         IMedDataRepository medDataRepository,
         UserManager<User> userManager,
-        ILogger<HomeController> logger)
+        ILogger<HomeController> logger,
+        ParticipantProgressService progress)
     {
         this.medDataRepository = medDataRepository;
         this.userManager = userManager;
         this.logger = logger;
+        this.progress = progress;
     }
 
     [AllowAnonymous]
@@ -133,6 +136,20 @@ public class HomeController : Controller
             logger.LogError(ex, "Error in Student action.");
             return RedirectToAction(nameof(Error));
         }
+    }
+
+    /// <summary>
+    /// The "Your progress" panel (progressPanel.js loads it into its dialog on the annotation page): the specialist's own
+    /// work and the study's progress, never anything about another named participant.
+    /// </summary>
+    [Authorize(Roles = "Professional")]
+    [HttpGet]
+    public async Task<IActionResult> MyProgress(CancellationToken cancellationToken)
+    {
+        var user = await userManager.GetUserAsync(User);
+        if (user == null) return Unauthorized();
+        var model = await progress.GetAsync(user.Id, DateTime.UtcNow, cancellationToken);
+        return model == null ? NotFound() : PartialView("_MyProgress", model);
     }
 
     [AllowAnonymous]

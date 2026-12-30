@@ -113,6 +113,8 @@ body > header .navbar > .container-fluid { padding-inline: 16px; }
   transition: background-color .12s ease, border-color .12s ease;
 }
 .header-logout:hover { color: #fff; background: var(--cardinal); border-color: var(--cardinal); }
+/* On a phone the "Your progress" button keeps only its icon, so the header still fits on one line. */
+@media (max-width: 575.98px) { #progress-button .header-button-text { display: none; } }
 
 /* Access denied and error pages */
 .notice-page { max-width: 38rem; margin: clamp(32px, 12vh, 112px) auto 48px; }

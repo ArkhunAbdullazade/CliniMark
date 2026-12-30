@@ -127,6 +127,22 @@ public class MedDataRepository : IMedDataRepository
             .Select(item => (item.Modality, item.Count)).ToList();
     }
 
+    /// <summary>
+    /// The same images as <see cref="CountAvailableAsync"/> for a specialist, counted per combination of modality,
+    /// speciality and body region (lower case, trimmed), for their "Your progress" panel.
+    /// </summary>
+    public async Task<IReadOnlyList<(string Modality, string Speciality, string BodyRegion, int Available)>> CountAvailableByCombinationAsync(
+        ImageSelectionFilters filters, string userId)
+    {
+        if (!filters.HasSelection) return [];
+        var counts = await Available(filters, false, userId)
+            .GroupBy(image => new { image.Modality, image.Speciality, image.BodyRegion })
+            .Select(group => new { group.Key.Modality, group.Key.Speciality, group.Key.BodyRegion, Count = group.Count() }).ToListAsync();
+        static string Key(string? value) => value?.Trim().ToLowerInvariant() ?? "";
+        return counts.GroupBy(item => (Modality: Key(item.Modality), Speciality: Key(item.Speciality), BodyRegion: Key(item.BodyRegion)))
+            .Select(group => (group.Key.Modality, group.Key.Speciality, group.Key.BodyRegion, group.Sum(item => item.Count))).ToList();
+    }
+
     private IQueryable<MedData> Available(ImageSelectionFilters filters, bool isStudent, string userId) => isStudent
         ? InStudy(filters, true).Where(image => !image.IsAnnotatedByStudent && (image.LockedByStudentUserId == null || image.LockedByStudentUserId == userId))
         : InStudy(filters, false).Where(image => !image.IsAnnotated && (image.LockedByUserId == null || image.LockedByUserId == userId)

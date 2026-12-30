@@ -4,7 +4,7 @@
 // panel. Time counts only while this page is the visible tab of the active window (another program in front stops it,
 // even with CliniMark still on screen), and the person has used the mouse, keyboard or touch screen on it in the last
 // minute, so a page left open while they see a patient stops counting within a minute; it also pauses while the
-// tutorial video is open. Coming back to the window counts as using it. The page reports its running total after the first second, every half minute, before moving on and when it is
+// tutorial video or the "Your progress" panel is open. Coming back to the window counts as using it. The page reports its running total after the first second, every half minute, before moving on and when it is
 // hidden or closed. Each report repeats the whole total, so a lost or repeated report never loses or doubles time.
 (() => {
   const TICK = 1000, REPORT_EVERY = 30000, IDLE_AFTER = 60000, FLUSH_WAIT = 1500;
@@ -19,7 +19,8 @@
   function trackImageTime({imageId, token}) {
     const view = viewId();
     let activeMs = 0, sent = 0, early = false, lastInput = Date.now(), lastTick = Date.now(), lastReport = Date.now(), stopped = false;
-    const tutorialOpen = () => document.getElementById("tutorial-dialog")?.open === true;
+    // Watching the tutorial or reading "Your progress" is not time on the image.
+    const tutorialOpen = () => ["tutorial-dialog", "progress-dialog"].some(id => document.getElementById(id)?.open === true);
     // The browser window is the one in use (not merely visible behind or beside another program).
     const focused = () => typeof document.hasFocus !== "function" || document.hasFocus();
     // Adds the time since the last tick if the person was working. A step is at most two ticks, so a sleeping laptop

@@ -159,11 +159,13 @@ else
 }
 @section HeaderActions {
     <span class="header-progress">Progress: <span id="counter-value">@counter</span></span>
+    <button id="progress-button" type="button" class="header-logout" aria-haspopup="dialog" aria-label="Your progress" title="Your progress"><i class="bi bi-bar-chart-line" aria-hidden="true"></i><span class="header-button-text"> Your progress</span></button>
     <button id="tutorial-button" type="button" class="header-logout"><i class="bi bi-play-circle" aria-hidden="true"></i> Tutorial</button>
     <button id="end-button" type="button" class="header-logout"><i class="bi bi-box-arrow-right" aria-hidden="true"></i> Log Out</button>
 }
 
 <partial name="_Tutorial" />
+<partial name="_ProgressDialog" />
 
 <script nonce="@Context.Items[SecurityHeaders.NonceKey]">
     window.annotatedMedData = @Html.Raw(Json.Serialize(AnnotationImage.From(Model)));
@@ -183,3 +185,4 @@ else
 <script src="~/js/sharedOutlines.js" asp-append-version="true" defer></script>
 <script src="~/js/professionalPage.js" asp-append-version="true" defer></script>
 <script src="~/js/tutorial.js" asp-append-version="true" defer></script>
+<script src="~/js/progressPanel.js" asp-append-version="true" defer></script>

@@ -1,0 +1,136 @@
+@*
+    The body of the "Your progress" dialog (_ProgressDialog.cshtml, progressPanel.js), loaded fresh each time it opens.
+    It shows the specialist's own work and the whole study's progress; nothing names, ranks or compares another person.
+*@
+@using System.Globalization
+@using CliniMark.Infrastructure.Services
+@using CliniMark.Presentation.Dtos
+@model ParticipantProgress
+@{
+    var culture = CultureInfo.InvariantCulture;
+    string Number(int value) => value.ToString("N0", culture);
+    // As the Filters page names them; a value outside the lists keeps its own words, with a capital first letter.
+    string Label(string value, string[] options)
+    {
+        var label = ImageFilterOptions.Labels(value, options, "Not specified");
+        return label.Length > 0 && char.IsLower(label[0]) ? char.ToUpperInvariant(label[0]) + label[1..] : label;
+    }
+    // A share as text: never "0%" once something is done, never "100%" before everything is.
+    string Share(int done, int total)
+    {
+        if (total <= 0) return "0%";
+        var percent = done * 100.0 / total;
+        if (done > 0 && percent < 1) return "<1%";
+        if (done < total && percent > 99) return ">99%";
+        return Math.Round(percent).ToString("0", culture) + "%";
+    }
+    string Width(int done, int total) => total <= 0 ? "0" : Math.Min(100, done * 100.0 / total).ToString("0.##", culture);
+    string Duration(long seconds)
+    {
+        if (seconds <= 0) return "0 min";
+        if (seconds < 60) return "<1 min";
+        var minutes = seconds / 60;
+        return minutes < 60 ? $"{minutes} min" : $"{minutes / 60} h {minutes % 60} min";
+    }
+    var largestWeek = Math.Max(1, Model.Weeks.Max(week => week.Images));
+    var study = Model.Study;
+}
+
+<section class="progress-section" aria-labelledby="progress-yours">
+    <h3 class="progress-heading" id="progress-yours">Your work</h3>
+    <div class="progress-tiles">
+        <div class="progress-tile">
+            <span class="progress-number">@Number(Model.ImagesCompleted)</span>
+            <span class="progress-label">@(Model.ImagesCompleted == 1 ? "image" : "images") completed</span>
+            <span class="progress-note">@Number(Model.CompletedThisWeek) this week</span>
+        </div>
+        <div class="progress-tile">
+            <span class="progress-number">@Number(Model.TermsAnswered)</span>
+            <span class="progress-label">medical @(Model.TermsAnswered == 1 ? "term" : "terms") answered</span>
+            <span class="progress-note">@Number(Model.TermsOutlined) outlined · @Number(Model.TermsNotVisible) not visible · @Number(Model.TermsUncertain) uncertain</span>
+        </div>
+        <div class="progress-tile">
+            <span class="progress-number">@Duration(Model.SecondsSpent)</span>
+            <span class="progress-label">spent annotating</span>
+            <span class="progress-note">Counted while CliniMark is the window you're using</span>
+        </div>
+        <div class="progress-tile">
+            <span class="progress-number">@Number(Model.LeftInSelection)</span>
+            <span class="progress-label">@(Model.LeftInSelection == 1 ? "image" : "images") left in your filters</span>
+            <span class="progress-note">Open to you now</span>
+        </div>
+    </div>
+</section>
+
+<section class="progress-section" aria-labelledby="progress-weeks">
+    <h3 class="progress-heading" id="progress-weeks">Images you completed per week</h3>
+    @if (Model.Weeks.All(week => week.Images == 0))
+    {
+        <p class="progress-empty">Nothing in the last @Model.Weeks.Count weeks yet. Each image you complete will show here.</p>
+    }
+    else
+    {
+        <ol class="progress-weeks">
+            @for (var index = 0; index < Model.Weeks.Count; index++)
+            {
+                var week = Model.Weeks[index];
+                var current = index == Model.Weeks.Count - 1;
+                var label = current ? "This week" : week.Start.ToString("d MMM", culture);
+                <li class="progress-week@(current ? " progress-week-current" : "")"
+                    aria-label="@(current ? "This week" : "Week of " + week.Start.ToString("d MMMM", culture)): @Number(week.Images) @(week.Images == 1 ? "image" : "images")">
+                    <span class="progress-week-count" aria-hidden="true">@(week.Images > 0 ? Number(week.Images) : "")</span>
+                    <span class="progress-week-bar" aria-hidden="true"><span style="height: @Width(week.Images, largestWeek)%"></span></span>
+                    <span class="progress-week-label" aria-hidden="true">@label</span>
+                </li>
+            }
+        </ol>
+        <p class="progress-footnote">Weeks start on Monday.</p>
+    }
+</section>
+
+@if (Model.MostNeeded.Count > 0)
+{
+    <section class="progress-section" aria-labelledby="progress-needed">
+        <h3 class="progress-heading" id="progress-needed">Where your help counts most</h3>
+        <p class="progress-intro">These parts of your filters have the fewest completed images in the study so far.</p>
+        <ul class="progress-needed">
+            @foreach (var item in Model.MostNeeded)
+            {
+                <li>
+                    <span class="progress-needed-name">@Label(item.Modality, ImageFilterOptions.ImageModalities) · @Label(item.Speciality, ImageFilterOptions.Specialities) · @Label(item.BodyRegion, ImageFilterOptions.BodyRegions)</span>
+                    <span class="progress-needed-figures">@Number(item.Done) of @Number(item.Images) completed · @Number(item.AvailableToYou) open to you</span>
+                </li>
+            }
+        </ul>
+        <p class="progress-footnote">To work on one of them first, narrow your choice on the <a asp-controller="Identity" asp-action="Filters">Filters</a> page.</p>
+    </section>
+}
+
+<section class="progress-section" aria-labelledby="progress-study">
+    <h3 class="progress-heading" id="progress-study">The whole study</h3>
+    <p class="progress-study-total">
+        <strong>@Number(study.Done)</strong> of @Number(study.Images) images completed by clinicians (@Share(study.Done, study.Images))@if (study.Clinicians is int clinicians)
+        {<text>, with <strong>@Number(clinicians)</strong> clinicians taking part</text>}.
+    </p>
+    <div class="progress-bar-track progress-bar-large" aria-hidden="true"><span style="width: @Width(study.Done, study.Images)%"></span></div>
+    @if (study.Modalities.Count > 0)
+    {
+        <table class="progress-modalities">
+            <caption>By image modality</caption>
+            <thead>
+                <tr><th scope="col">Modality</th><th scope="col"><span class="visually-hidden">Progress</span></th><th scope="col" class="text-end">Completed</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var modality in study.Modalities)
+                {
+                    <tr>
+                        <th scope="row">@Label(modality.Value, ImageFilterOptions.ImageModalities)</th>
+                        <td class="progress-modality-bar"><div class="progress-bar-track" aria-hidden="true"><span style="width: @Width(modality.Done, modality.Images)%"></span></div></td>
+                        <td class="text-end">@Number(modality.Done) of @Number(modality.Images) <span class="progress-share">(@Share(modality.Done, modality.Images))</span></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+    <p class="progress-footnote">An image counts as completed once a clinician has answered all of its medical terms. Thank you for being part of it.</p>
+</section>

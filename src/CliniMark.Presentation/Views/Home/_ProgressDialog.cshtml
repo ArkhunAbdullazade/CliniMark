@@ -1,0 +1,14 @@
+@*
+    "Your progress" (progressPanel.js): the header button opens this dialog and loads its body from Home/MyProgress
+    (_MyProgress.cshtml) each time, so the figures are always current. The image timer pauses while it is open.
+*@
+<dialog id="progress-dialog" class="annotation-dialog progress-dialog" aria-labelledby="progress-title">
+    <div class="annotation-dialog-header">
+        <div>
+            <h2 class="annotation-dialog-title" id="progress-title">Your progress</h2>
+            <p class="annotation-dialog-note">Your own figures are seen only by you and the study team.</p>
+        </div>
+        <button type="button" class="btn-close" aria-label="Close" data-progress-close></button>
+    </div>
+    <div class="progress-body" data-progress-body aria-live="polite"></div>
+</dialog>

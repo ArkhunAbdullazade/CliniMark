@@ -26,6 +26,7 @@ public interface IMedDataRepository
     Task<bool> RefreshAssignmentAsync(int medDataId, string userId, bool isStudent);
     Task<int> CountAvailableAsync(ImageSelectionFilters filters, bool isStudent, string userId);
     Task<IReadOnlyList<(string Modality, int Available)>> CountAvailableByModalityAsync(ImageSelectionFilters filters, bool isStudent, string userId);
+    Task<IReadOnlyList<(string Modality, string Speciality, string BodyRegion, int Available)>> CountAvailableByCombinationAsync(ImageSelectionFilters filters, string userId);
     Task<int> CountCompletedByAsync(User user, bool isStudent);
     Task AddProblemReportAsync(ProblemReport report);
     Task<(AnnotationSaveResult Result, int? Id)> SaveCustomAnnotationAsync(User user, int medDataId, string? term, string? coordinates);

@@ -4,6 +4,18 @@ What changed in CliniMark and why, newest first. Git holds every line of every c
 
 Database changes are in `src/CliniMark.Presentation/Migrations`, and each release that changes the database has a script in `deployment/`.
 
+## 2026-12-30: "Your progress" for specialists
+
+At the study lead's request (the clinician statistics discussed the same day; no monthly email):
+
+- **A "Your progress" button** in the annotation page's header (icon only on a phone) opens a panel with the specialist's own figures, counted as on the study team's participant page: images completed (and this week), medical terms answered by kind (outlined, not visible, uncertain), time spent annotating, and images left in their filters.
+- **Images completed per week** over the last eight weeks (weeks start on Monday, UTC).
+- **Where your help counts most:** up to five combinations of modality, speciality and body region in their own filters with the fewest completed images (the Analysis page's default goal of 10 per combination), each with the images still open to them. Shown when their filters span two or more combinations.
+- **The whole study:** images completed by clinicians out of all images specialists can annotate, by modality (A to Z), and the number of clinicians taking part. That number is shown only from three upwards, and nothing in the panel names, ranks or compares another participant.
+- The figures load fresh each time it opens (`Home/MyProgress`), and the image timer pauses while it is open, so reading it is not counted as time on the image.
+
+No database change.
+
 ## 2026-12-30: retired categories, A to Z lists, Previous/Next from any list, answers by kind
 
 At the study lead's request:
