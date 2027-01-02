@@ -660,3 +660,15 @@ Decisions: asked about item 2 because the note is the only notice that the texts
 > 4. I wanna be able to view the page of every participants annotation page. If I need their passwords for this, and If we register them, then give me the list of username and passwords. If possible to view it without knowing the password, I wanna have that option. My point is that even tho i can on a test site see how things look, I also wanna see how live for any participant things look too.
 
 Decisions: no password list. Passwords are stored one-way and can't be read, and resetting them would lock participants out. Instead the admin gets a read-only "View their annotation page" that needs no password and changes nothing (no lock, no time, no saves). It shows the image they hold, or the one they would get next. Specialists only. The sky blue (#2f9ad8) is the lightest blue that stays readable as bold text on white. The pastel colours are warm green (#9ccc83) and periwinkle blue (#8098d9), with dark text on the title bars. Test site first; go-live on the study lead's word.
+
+> 1. when the annotation is drawn, make Skip the case button also disabled in the same fahsion as Not Visible/Abstract and Uncertan/Skip buttons are made disabled. 
+>
+> 2. currently overall project progress color inside Progress window is more purple pastel color, rather than light blue. I want it to be light pastel blue. 
+>
+> 3. you halved the legth of the Comments and Report a technical problem toggle down windows, instead of a width, the opposite of what I asked. Halve vertical legth of those windwos, not horizontal length. 
+>
+> 4. I like the View their annotation page option very much, keep it. 
+>
+> With all these changes also made, go directly live
+
+Decisions: Skip the case follows the same rule as the two answer buttons (disabled while any shape is drawn), and stays available when the image fails to load. The project block is light pastel blue (#d7ebf9 title, #7db8e4 bars). The note boxes are full width again, with textarea height clamp(55px, 11vh, 100px), half the former clamp(110px, 22vh, 200px).

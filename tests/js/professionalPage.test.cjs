@@ -239,13 +239,17 @@ test('Skip the case asks first when it would remove saved work, and declining ch
   assert.equal(reloads.length, 0);
 });
 
-test('Skip the case also asks when a shape is drawn but not saved', async () => {
-  const {elements, manager, confirms, calls} = await page([new Element('lesion', 'lesion')], 1);
+test('Skip the case is disabled while a shape is drawn, like Not Visible and Uncertain, and returns when it is removed', async () => {
+  const {elements, manager} = await page([new Element('lesion', 'lesion')], 1);
+  assert.equal(elements['skip-image-button'].disabled, false);
   manager.annotations = [{type: 'rectangle'}];
   manager.onAnnotationsChange();
-  await elements['skip-image-button'].click();
-  assert.equal(confirms.length, 1);
-  assert.equal(calls.filter(call => call.url.includes('SkipImage')).length, 1);
+  assert.equal(elements['skip-image-button'].disabled, true);
+  assert.equal(elements['not-present-button'].disabled, true);
+  assert.equal(elements['skip-button'].disabled, true);
+  manager.annotations = [];
+  manager.onAnnotationsChange();
+  assert.equal(elements['skip-image-button'].disabled, false);
 });
 
 test('a broken image can still be skipped, so it never traps the specialist', async () => {

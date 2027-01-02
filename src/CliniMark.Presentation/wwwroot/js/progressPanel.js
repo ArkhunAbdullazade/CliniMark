@@ -14,10 +14,10 @@
   let loading = 0;
   let charts = [];
 
-  // Pastel colours: the clinician's own chart in their block's warm green, the project's chart in warm blues. Keep in
+  // Pastel colours: the clinician's own chart in their block's warm green, the project's chart in light blues. Keep in
   // step with annotationWorkspace.css (.pw-you, .pw-study).
   const COLORS = {
-    series: "#9ccc83", done: "#8098d9", active: "#b6c4ee", open: "#e4e9f8",
+    series: "#9ccc83", done: "#7db8e4", active: "#b6d8f2", open: "#e2f0fa",
     ink: "#1b252b", muted: "#5a6972", line: "#d6dcdf", lineSoft: "#e7ebed"
   };
 

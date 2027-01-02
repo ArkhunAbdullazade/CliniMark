@@ -263,8 +263,9 @@ document.addEventListener("DOMContentLoaded", () => {
       : !manager.annotations.length || manager.currentAction !== "none" || (changing && !changed() && !also));
     skip.disabled = absent.disabled = released || saving || !initialized || !manager.ready || complete || manager.annotations.length > 0;
     if (cancel) { cancel.hidden = !changing; cancel.disabled = saving; }
-    // Also while the image is failing to load: a broken case must not trap the specialist.
-    skipImage.disabled = released || saving;
+    // Like Not Visible/Abstract and Uncertain/Skip, not while a shape is drawn (the study lead's request, 2027-01-02).
+    // Still available while the image is failing to load: a broken case must not trap the specialist.
+    skipImage.disabled = released || saving || (manager?.annotations?.length ?? 0) > 0;
     comments.disabled = released || !initialized;
     commentButton();
     problem.disabled = saving;

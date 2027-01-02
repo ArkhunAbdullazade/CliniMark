@@ -82,13 +82,8 @@ main[role="main"] { height: 100%; min-height: 0; padding-bottom: 0 !important; }
 .note-panel { display: grid; grid-template-rows: 0fr; opacity: 0; transform: translateY(-6px); transition: grid-template-rows .22s cubic-bezier(.16, 1, .3, 1), opacity .18s ease-out, transform .22s cubic-bezier(.16, 1, .3, 1); }
 .note-panel.open { grid-template-rows: 1fr; opacity: 1; transform: none; }
 .note-panel-inner { min-height: 0; overflow: hidden; padding: 3px; }
-/* On laptop and desktop screens each box opens at half the column's width, under its own button (Comments on the left,
-   Report a technical problem on the right), at the same height. The narrower tablet column keeps them full width. */
-@media (min-width: 851px) {
-  .note-panel { width: calc(50% - 3px); }
-  #problem-panel { align-self: flex-end; }
-}
-.note-panel textarea { display: block; width: 100%; height: clamp(110px, 22vh, 200px); padding: 8px 10px; font-size: .875rem; line-height: 1.45; resize: none; }
+/* Half the height the boxes first had (clamp(110px, 22vh, 200px)), at the column's full width (2027-01-02). */
+.note-panel textarea { display: block; width: 100%; height: clamp(55px, 11vh, 100px); padding: 8px 10px; font-size: .875rem; line-height: 1.45; resize: none; }
 .note-panel textarea:disabled { background: var(--paper); }
 .problem-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
 .problem-status { flex: 1 1 auto; min-width: 0; color: var(--muted); font-size: .78rem; line-height: 1.3; }
@@ -386,14 +381,14 @@ main[role="main"] { height: 100%; min-height: 0; padding-bottom: 0 !important; }
 .image-source-text { position: absolute; bottom: calc(100% + 4px); left: 50%; transform: translateX(-50%); z-index: 30; width: min(720px, 94vw); margin: 0; padding: 10px 12px; text-align: left; color: #222; background: var(--surface, #fff); border: 1px solid #c9c9c9; border-radius: 6px; box-shadow: 0 4px 14px rgba(0, 0, 0, .18); }
 
 /* The Progress window (_ProgressDialog, _Progress, progressPanel.js): two blocks in their own pastel colours, the
-   clinician's own progress in warm green and the overall project's in warm blue. --pw-accent fills bars and step
+   clinician's own progress in warm green and the overall project's in light blue. --pw-accent fills bars and step
    numbers, --pw-title the block's title bar; text on them uses --pw-dark. Keep in step with progressPanel.js COLORS. */
 .progress-dialog { width: min(920px, calc(100vw - 32px)); }
 .progress-dialog .progress-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 14px 20px 20px; }
 .progress-message { margin: 4px 0 8px; color: var(--muted); }
 .progress-retry { margin-bottom: 8px; }
 .pw-you { --pw-accent: #9ccc83; --pw-title: #d5ebc6; --pw-dark: #3d6129; --pw-tint: #f0f7ea; --pw-line: #cfe4c0; --pw-done: #9ccc83; --pw-active: #c6e2b5; --pw-open: #e7f2df; }
-.pw-study { --pw-accent: #93a9e3; --pw-title: #d8e0f6; --pw-dark: #34487f; --pw-tint: #eff2fb; --pw-line: #cdd7f1; --pw-done: #8098d9; --pw-active: #b6c4ee; --pw-open: #e4e9f8; }
+.pw-study { --pw-accent: #8ec3ea; --pw-title: #d7ebf9; --pw-dark: #25587f; --pw-tint: #eef7fd; --pw-line: #c4e0f4; --pw-done: #7db8e4; --pw-active: #b6d8f2; --pw-open: #e2f0fa; }
 .pw-block { margin: 0 0 16px; overflow: hidden; background: var(--surface); border: 1.5px solid var(--pw-line); border-radius: var(--radius); }
 .pw-block:last-of-type { margin-bottom: 0; }
 .pw-block-title { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 16px; color: var(--pw-dark); background: var(--pw-title); border-bottom: 1px solid var(--pw-line); font-size: 1.05rem; font-weight: 700; letter-spacing: .01em; }
@@ -423,9 +418,9 @@ main[role="main"] { height: 100%; min-height: 0; padding-bottom: 0 !important; }
 .pw-legend .open { background: var(--pw-open); }
 /* The category list in the project block takes the block's blue. */
 .pw-study .form-select { color: var(--pw-dark); background-color: var(--pw-tint); border-color: var(--pw-accent); font-weight: 600;
-  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%2334487f' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e"); }
+  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%2325587f' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e"); }
 .pw-study .form-select:hover { background-color: var(--pw-title); }
-.pw-study .form-select:focus { border-color: var(--pw-done); box-shadow: 0 0 0 .2rem rgba(128, 152, 217, .3); }
+.pw-study .form-select:focus { border-color: var(--pw-done); box-shadow: 0 0 0 .2rem rgba(125, 184, 228, .35); }
 /* The image order, read-only, laid out like the admin participant page's. */
 .pw-order { display: grid; gap: 7px; margin: 10px 0 0; padding: 0; list-style: none; }
 .pw-step { display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-control); }
