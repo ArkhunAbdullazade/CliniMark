@@ -43,6 +43,8 @@ public sealed class AnnotatorProgressTests
         // Done: images 1, 4 and 5; four image-and-term pairs; two unique terms ("finding", "margin").
         // Left in their filters (CT and MRI in cardiology and neurology): images 3 and 6, with 3's two terms and 6's one.
         Assert.Equal(new ProgressFigures(3, 2, 4, 3, 2, 2), progress.You);
+        // The header's Progress: M/N is the window's images: done, and done plus remaining.
+        Assert.Equal((3, 5), await db.Service.CountsAsync(db.First));
         // The study: images 1 to 7 (9 is out of the study), four done; nine terms, five answered; both unique terms answered.
         Assert.Equal(new ProgressFigures(4, 3, 5, 4, 2, 0), progress.Study);
         Assert.Equal(["Speciality", "Modality", "Body region"], progress.Categories.Keys);

@@ -74,6 +74,18 @@ public sealed class AnnotatorProgressService(MedDataDbContext context, IMedDataR
         return new AnnotatorProgress(activity, you, order, study, overview.Categories, overview.GeneratedAt);
     }
 
+    /// <summary>
+    /// The annotation page header's "Progress: M/N" (requested 2027-01-02): M is the images they completed, counted as
+    /// in the window; N is M plus the images still open to them in their current filters, as the system finds them.
+    /// </summary>
+    public async Task<(int Done, int Total)> CountsAsync(User user, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(user.Email)) return (0, 0);
+        var done = (await ImageOrderProgress.CompletedAsync(context, user.Email, false, cancellationToken)).Count;
+        var left = await images.CountAvailableAsync(ImageSelectionFilters.Parse(user.Speciality, user.BodyRegion, user.ImageModality), false, user.Id);
+        return (done, done + left);
+    }
+
     private static DateTime HourStart(DateTime at)
     {
         var utc = at.Kind == DateTimeKind.Local ? at.ToUniversalTime() : at;

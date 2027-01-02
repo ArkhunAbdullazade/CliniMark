@@ -76,14 +76,16 @@ public class HomeController : Controller
             if (!ImageSelectionFilters.Parse(user.Speciality, user.BodyRegion, user.ImageModality).HasSelection)
                 return RedirectToAction("Filters", "Identity");
 
-            var (medData, counter) = await medDataRepository.GetNthMedDataBySpecialityAndPositionAsync(
+            var (medData, _) = await medDataRepository.GetNthMedDataBySpecialityAndPositionAsync(
                 user.Speciality,
                 "professional",
                 user.BodyRegion,
                 user.ImageModality,
                 user.Id);
 
-            ViewBag.Counter = counter;
+            // The header's Progress button: images they completed out of those plus the ones still open to them.
+            var (done, total) = await progress.CountsAsync(user);
+            ViewBag.Counter = $"{done}/{total}";
             ViewBag.TutorialRequired = user.TutorialWatchedAt == null;
             // With nothing left, the end-of-series screen thanks them for what they completed in these filters.
             if (medData == null) ViewBag.CompletedByMe = await medDataRepository.CountCompletedByAsync(user, isStudent: false);

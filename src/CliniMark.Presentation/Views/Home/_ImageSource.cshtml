@@ -33,7 +33,7 @@
         </summary>
         @if (!string.IsNullOrWhiteSpace(Model.Attribution))
         {
-            <p class="image-source-text">@Model.Attribution</p>
+            <p class="image-source-text">@CreditText.ForDisplay(Model.Attribution)</p>
         }
     </details>
 }

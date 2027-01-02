@@ -113,6 +113,15 @@ body > header .navbar > .container-fluid { padding-inline: 16px; }
   transition: background-color .12s ease, border-color .12s ease;
 }
 .header-logout:hover { color: #fff; background: var(--cardinal); border-color: var(--cardinal); }
+/* Tutorial stands out filled in red; the Progress button (annotation page) is light blue. */
+#tutorial-button.header-logout { color: #fff; background: var(--cardinal); border-color: var(--cardinal); }
+#tutorial-button.header-logout:hover { background: var(--cardinal-hover); border-color: var(--cardinal-hover); }
+.header-progress-button.header-logout { color: #07476f; background: #cfe9fb; border-color: #7fbde6; white-space: nowrap; }
+.header-progress-button.header-logout:hover { color: #053856; background: #b3dcf7; border-color: #4f9fd4; }
+.header-progress-button #counter-value { font-variant-numeric: tabular-nums; }
+@media (max-width: 575.98px) {
+  .header-progress-button .bi { display: none; }
+}
 
 /* Access denied and error pages */
 .notice-page { max-width: 38rem; margin: clamp(32px, 12vh, 112px) auto 48px; }

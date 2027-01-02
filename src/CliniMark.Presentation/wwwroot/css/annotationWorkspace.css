@@ -82,6 +82,12 @@ main[role="main"] { height: 100%; min-height: 0; padding-bottom: 0 !important; }
 .note-panel { display: grid; grid-template-rows: 0fr; opacity: 0; transform: translateY(-6px); transition: grid-template-rows .22s cubic-bezier(.16, 1, .3, 1), opacity .18s ease-out, transform .22s cubic-bezier(.16, 1, .3, 1); }
 .note-panel.open { grid-template-rows: 1fr; opacity: 1; transform: none; }
 .note-panel-inner { min-height: 0; overflow: hidden; padding: 3px; }
+/* On laptop and desktop screens each box opens at half the column's width, under its own button (Comments on the left,
+   Report a technical problem on the right), at the same height. The narrower tablet column keeps them full width. */
+@media (min-width: 851px) {
+  .note-panel { width: calc(50% - 3px); }
+  #problem-panel { align-self: flex-end; }
+}
 .note-panel textarea { display: block; width: 100%; height: clamp(110px, 22vh, 200px); padding: 8px 10px; font-size: .875rem; line-height: 1.45; resize: none; }
 .note-panel textarea:disabled { background: var(--paper); }
 .problem-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
@@ -111,15 +117,16 @@ main[role="main"] { height: 100%; min-height: 0; padding-bottom: 0 !important; }
 .current_keyword { padding: 0 3px; color: var(--cardinal); background: var(--cardinal-tint); border-radius: 2px; font-weight: 700; }
 .annotated_keyword { color: var(--ok); font-weight: 700; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .2em; }
 .annotated_keyword:hover { color: #0f5238; }
-.not_annotated_keyword, .skipped_keyword { color: var(--amber); text-decoration: underline dashed; text-decoration-thickness: 1px; text-underline-offset: .2em; }
-.not_annotated_keyword:hover, .skipped_keyword:hover { color: #6e4800; }
+/* The terms still to answer (and those answered Not visible or Uncertain): light sky blue, with dark blue text so they stay readable. */
+.not_annotated_keyword, .skipped_keyword { padding: 0 3px; color: #0b4f7c; background: #d9effc; border-radius: 2px; text-decoration: underline dashed; text-decoration-thickness: 1px; text-underline-offset: .2em; }
+.not_annotated_keyword:hover, .skipped_keyword:hover { color: #083b5d; }
 /* Terms that can be selected (saved terms, and the current term while another is open) lift and light up on hover. They
    are inline blocks so they can grow without moving the text around them. */
 .header-text .keyword { display: inline-block; border-radius: 3px; transition: transform .12s ease, background-color .12s ease, box-shadow .12s ease; }
 .header-text .keyword:not(.keyword-clickable) { cursor: default; }
 .header-text .keyword-clickable:hover, .header-text .keyword-clickable:focus-visible { position: relative; z-index: 1; transform: scale(1.1); box-shadow: 0 1px 5px rgba(0, 0, 0, .18); }
 .header-text .annotated_keyword.keyword-clickable:hover, .header-text .annotated_keyword.keyword-clickable:focus-visible { background: var(--ok-tint); }
-.header-text .skipped_keyword.keyword-clickable:hover, .header-text .skipped_keyword.keyword-clickable:focus-visible { background: var(--amber-tint); }
+.header-text .skipped_keyword.keyword-clickable:hover, .header-text .skipped_keyword.keyword-clickable:focus-visible { background: #c4e5fa; }
 .header-text .current_keyword.keyword-clickable:hover, .header-text .current_keyword.keyword-clickable:focus-visible { background: #f6d6d9; }
 /* A saved term opened to change it; Cancel only shows then. */
 .buttons-section #cancel-change-button[hidden] { display: none; }
@@ -154,8 +161,6 @@ main[role="main"] { height: 100%; min-height: 0; padding-bottom: 0 !important; }
    own width; when the buttons don't fit beside it they wrap onto a second line instead of covering it. */
 .buttons-section { position: relative; flex: 0 0 auto; display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(0, 1fr); align-items: center; width: 100%; max-width: 100%; gap: 8px; margin: 0; padding: 6px 8px 4px; }
 .buttons-section .filters-button { grid-column: 1; justify-self: start; }
-/* Level with the buttons under the image, but out in the page's bottom right corner, across the right column. */
-.buttons-section #progress-button { position: absolute; top: 50%; right: calc(-1 * (var(--right-column) + var(--column-gap))); transform: translateY(-50%); white-space: nowrap; }
 .decision-buttons { grid-column: 2; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .decision-buttons-wide { width: min(560px, 50vw); }
 .decision-buttons-wide #submit-button { width: 100%; }
@@ -166,10 +171,6 @@ main[role="main"] { height: 100%; min-height: 0; padding-bottom: 0 !important; }
 .buttons-section #not-present-button, .buttons-section #skip-button, .buttons-section #skip-image-button, .buttons-section #cancel-change-button, .filters-button { color: var(--cardinal); background: var(--surface); border: 1.5px solid var(--cardinal); border-radius: var(--radius-control); font-weight: 600; line-height: 1.25; }
 .buttons-section #not-present-button:hover:not(:disabled), .buttons-section #skip-button:hover:not(:disabled), .buttons-section #skip-image-button:hover:not(:disabled), .buttons-section #cancel-change-button:hover:not(:disabled), .filters-button:hover, .filters-button:active { color: #fff !important; background: var(--cardinal) !important; border-color: var(--cardinal) !important; }
 .buttons-section .button:disabled, .buttons-section .primary-button:disabled, .buttons-section #not-present-button:disabled, .buttons-section #skip-button:disabled, .buttons-section #skip-image-button:disabled, .buttons-section #cancel-change-button:disabled { color: #656565; background: #e9ecef; border-color: #e9ecef; opacity: 1; cursor: not-allowed; }
-/* Progress: light blue, so it reads as a separate place to look rather than an answer. */
-.buttons-section #progress-button { color: #07476f; background: #cfe9fb; border: 1.5px solid #7fbde6; border-radius: var(--radius-control); font-weight: 600; line-height: 1.25; }
-.buttons-section #progress-button:hover, .buttons-section #progress-button:active { color: #053856 !important; background: #b3dcf7 !important; border-color: #4f9fd4 !important; }
-.buttons-section #progress-button .bi { margin-right: 3px; }
 .annotation-workspace :is(button, a, input, textarea):focus-visible, .floating-textbox :is(input, button):focus-visible, .tools-container button:focus-visible { outline: var(--focus); outline-offset: 2px; }
 
 /* Tool strip; canvas.js keeps it fixed just right of the image. */

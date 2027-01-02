@@ -18,7 +18,7 @@
 }
 <section class="label-check" id="label-check" aria-labelledby="label-check-title"
          data-options="@System.Text.Json.JsonSerializer.Serialize(ViewBag.MetadataOptions)">
-    <h2 class="label-check-title" id="label-check-title">Please confirm for this image</h2>
+    <h2 class="label-check-title" id="label-check-title">Please confirm</h2>
     @foreach (var row in rows)
     {
         var missing = MetadataCheck.IsMissing(row.Shown);

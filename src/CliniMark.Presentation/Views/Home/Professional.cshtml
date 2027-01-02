@@ -66,12 +66,6 @@
                                 Skip the case
                             </button>
                         </div>
-                        @* Opens the Progress window (_ProgressDialog, progressPanel.js), out in the bottom right corner where Skip the case was. *@
-                        <button
-                            data-description="See your daily progress, what you have annotated and what remains, and the whole study's progress"
-                            id="progress-button" type="button" class="button btn" aria-haspopup="dialog">
-                            <i class="bi bi-bar-chart-line" aria-hidden="true"></i> Progress
-                        </button>
                     </div>
                     </div>
                     <partial name="_ImageSource" model="Model" />
@@ -164,7 +158,10 @@ else
     <partial name="_SeriesEnd" />
 }
 @section HeaderActions {
-    <span class="header-progress">Progress: <span id="counter-value">@counter</span></span>
+    @* Opens the Progress window (_ProgressDialog, progressPanel.js). M/N: images they completed out of those plus the ones still open to them (HomeController). *@
+    <button id="progress-button" type="button" class="header-logout header-progress-button" aria-haspopup="dialog" title="See your progress and the project's">
+        <i class="bi bi-bar-chart-line" aria-hidden="true"></i> Progress: <span id="counter-value">@counter</span>
+    </button>
     <button id="tutorial-button" type="button" class="header-logout"><i class="bi bi-play-circle" aria-hidden="true"></i> Tutorial</button>
     <button id="end-button" type="button" class="header-logout"><i class="bi bi-box-arrow-right" aria-hidden="true"></i> Log Out</button>
 }
