@@ -150,11 +150,12 @@ main[role="main"] { height: 100%; min-height: 0; padding-bottom: 0 !important; }
 :is(#mainCanvas, #canvasContainer, #image-container):focus-visible { outline: 2px solid var(--cardinal); outline-offset: 0; }
 .zoom-selection { position: absolute; z-index: 1; box-sizing: border-box; pointer-events: none; border: 2px dashed #1a6fe0; background: rgba(26, 111, 224, .14); box-shadow: 0 0 0 1px rgba(255, 255, 255, .85), inset 0 0 0 1px rgba(255, 255, 255, .6); }
 
-/* Filters sits in the left corner while the decision buttons stay centred under the image. */
-.buttons-section { position: relative; flex: 0 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; width: 100%; max-width: 100%; gap: 8px; margin: 0; padding: 6px 8px 4px; }
+/* Filters sits in the left corner while the decision buttons stay centred under the image. Filters always keeps its
+   own width; when the buttons don't fit beside it they wrap onto a second line instead of covering it. */
+.buttons-section { position: relative; flex: 0 0 auto; display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(0, 1fr); align-items: center; width: 100%; max-width: 100%; gap: 8px; margin: 0; padding: 6px 8px 4px; }
 .buttons-section .filters-button { grid-column: 1; justify-self: start; }
 /* Level with the buttons under the image, but out in the page's bottom right corner, across the right column. */
-.buttons-section #skip-image-button { position: absolute; top: 50%; right: calc(-1 * (var(--right-column) + var(--column-gap))); transform: translateY(-50%); white-space: nowrap; }
+.buttons-section #progress-button { position: absolute; top: 50%; right: calc(-1 * (var(--right-column) + var(--column-gap))); transform: translateY(-50%); white-space: nowrap; }
 .decision-buttons { grid-column: 2; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .decision-buttons-wide { width: min(560px, 50vw); }
 .decision-buttons-wide #submit-button { width: 100%; }
@@ -165,6 +166,10 @@ main[role="main"] { height: 100%; min-height: 0; padding-bottom: 0 !important; }
 .buttons-section #not-present-button, .buttons-section #skip-button, .buttons-section #skip-image-button, .buttons-section #cancel-change-button, .filters-button { color: var(--cardinal); background: var(--surface); border: 1.5px solid var(--cardinal); border-radius: var(--radius-control); font-weight: 600; line-height: 1.25; }
 .buttons-section #not-present-button:hover:not(:disabled), .buttons-section #skip-button:hover:not(:disabled), .buttons-section #skip-image-button:hover:not(:disabled), .buttons-section #cancel-change-button:hover:not(:disabled), .filters-button:hover, .filters-button:active { color: #fff !important; background: var(--cardinal) !important; border-color: var(--cardinal) !important; }
 .buttons-section .button:disabled, .buttons-section .primary-button:disabled, .buttons-section #not-present-button:disabled, .buttons-section #skip-button:disabled, .buttons-section #skip-image-button:disabled, .buttons-section #cancel-change-button:disabled { color: #656565; background: #e9ecef; border-color: #e9ecef; opacity: 1; cursor: not-allowed; }
+/* Progress: light blue, so it reads as a separate place to look rather than an answer. */
+.buttons-section #progress-button { color: #07476f; background: #cfe9fb; border: 1.5px solid #7fbde6; border-radius: var(--radius-control); font-weight: 600; line-height: 1.25; }
+.buttons-section #progress-button:hover, .buttons-section #progress-button:active { color: #053856 !important; background: #b3dcf7 !important; border-color: #4f9fd4 !important; }
+.buttons-section #progress-button .bi { margin-right: 3px; }
 .annotation-workspace :is(button, a, input, textarea):focus-visible, .floating-textbox :is(input, button):focus-visible, .tools-container button:focus-visible { outline: var(--focus); outline-offset: 2px; }
 
 /* Tool strip; canvas.js keeps it fixed just right of the image. */
@@ -290,6 +295,10 @@ main[role="main"] { height: 100%; min-height: 0; padding-bottom: 0 !important; }
   .annotation-item, .annotation-actions button, .tool-button, .tool-button::after, .hover-description, .note-panel, .note-toggle, .description-tool, .annotation-dialog-action, .button, .primary-button, .problem-send, .header-text .keyword, .saved-term { transition: none; }
   .header-text .keyword-clickable:hover, .header-text .keyword-clickable:focus-visible, .saved-term:hover:not(:disabled), .saved-term:focus-visible { transform: none; }
 }
+/* Mid-size screens: slightly tighter buttons, so the four under the image stay on one line beside Filters. */
+@media (max-width: 1200px) and (min-width: 851px) {
+  .buttons-section .button, .buttons-section .primary-button, .buttons-section .filters-button { padding: 6px 10px; font-size: .85rem; }
+}
 @media (max-width: 850px) {
   body > .container { padding-inline: 8px; }
   .annotation-workspace { --right-column: 210px; --column-gap: 8px; }
@@ -373,3 +382,38 @@ main[role="main"] { height: 100%; min-height: 0; padding-bottom: 0 !important; }
 .image-source a { color: var(--cardinal); }
 .image-source-more { margin-left: 6px; text-decoration: underline dotted; }
 .image-source-text { position: absolute; bottom: calc(100% + 4px); left: 50%; transform: translateX(-50%); z-index: 30; width: min(720px, 94vw); margin: 0; padding: 10px 12px; text-align: left; color: #222; background: var(--surface, #fff); border: 1px solid #c9c9c9; border-radius: 6px; box-shadow: 0 4px 14px rgba(0, 0, 0, .18); }
+
+/* The Progress window (_ProgressDialog, _Progress, progressPanel.js): the specialist's own progress and the study's. */
+.progress-dialog { width: min(920px, calc(100vw - 32px)); }
+.progress-dialog .progress-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 4px 20px 20px; }
+.progress-message { margin: 18px 0 8px; color: var(--muted); }
+.progress-retry { margin-bottom: 8px; }
+.pw-section { padding: 16px 0 14px; border-bottom: 1px solid var(--line-soft); }
+.pw-section:last-of-type { border-bottom: 0; }
+.pw-title { margin: 0 0 2px; font-size: 1rem; font-weight: 700; }
+.pw-subtitle { margin: 0; font-size: .95rem; font-weight: 700; }
+.pw-note { margin: 2px 0 0; color: var(--muted); font-size: .84rem; line-height: 1.4; }
+.pw-empty { margin: 10px 0 0; padding: 14px; color: var(--muted); background: var(--paper); border-radius: var(--radius-control); font-size: .9rem; }
+.pw-chart { position: relative; height: 240px; margin-top: 10px; }
+.pw-chart-tall { height: 320px; }
+.pw-table { width: 100%; margin: 10px 0 6px; border-collapse: collapse; font-size: .92rem; font-variant-numeric: tabular-nums; }
+.pw-table th, .pw-table td { padding: 7px 10px; border-bottom: 1px solid var(--line-soft); text-align: right; white-space: nowrap; }
+.pw-table thead th { color: var(--muted); font-size: .8rem; font-weight: 600; }
+.pw-table th[scope="row"], .pw-table thead th:first-child { text-align: left; font-weight: 600; }
+.pw-table td { font-weight: 700; }
+.pw-table-study td.pw-share-cell { width: 34%; font-weight: 600; }
+.pw-share { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.pw-bar { flex: 1 1 auto; max-width: 180px; height: 8px; overflow: hidden; background: #d3dee4; border-radius: 4px; }
+.pw-bar > span { display: block; height: 100%; background: #213e4f; }
+.pw-percent { min-width: 3.2em; color: var(--ink-2); font-size: .84rem; }
+.pw-category-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 18px; }
+.pw-legend { display: flex; gap: 14px; margin-top: 8px; color: var(--muted); font-size: .82rem; }
+.pw-legend i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 2px; vertical-align: -1px; }
+.pw-legend .done { background: #213e4f; }
+.pw-legend .active { background: #5d8ca6; }
+.pw-legend .open { background: #d3dee4; }
+@media (max-width: 640px) {
+  .progress-dialog .progress-body { padding: 2px 12px 14px; }
+  .pw-table th, .pw-table td { padding: 6px 5px; white-space: normal; }
+  .pw-bar { display: none; }
+}

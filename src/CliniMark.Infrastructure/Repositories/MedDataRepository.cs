@@ -127,6 +127,28 @@ public class MedDataRepository : IMedDataRepository
             .Select(item => (item.Modality, item.Count)).ToList();
     }
 
+    public async Task<(int Images, IReadOnlyList<(int ImageId, string Term)> OpenTerms)> RemainingForAsync(ImageSelectionFilters filters, string userId)
+    {
+        if (!filters.HasSelection) return (0, []);
+        var available = Available(filters, false, userId);
+        var images = await available.CountAsync();
+        var terms = await (from keyword in context.MedDataKeywords.AsNoTracking()
+                           join image in available on keyword.MedDataId equals image.Id
+                           where keyword.Keyword != null && keyword.Keyword.Trim() != ""
+                           select new { keyword.MedDataId, keyword.Keyword }).ToListAsync();
+        // An image still open may hold answers already (the person's own image in progress, or work left by someone).
+        var answered = (await (from answer in context.AnnotatedMedDatas.AsNoTracking()
+                               join image in available on answer.MedDataId equals image.Id
+                               where answer.ExtractedKeyword != null
+                               select new { answer.MedDataId, answer.ExtractedKeyword }).ToListAsync())
+            .Select(answer => (answer.MedDataId, TermKey(answer.ExtractedKeyword))).ToHashSet();
+        var open = terms.Select(term => (ImageId: term.MedDataId, Term: TermKey(term.Keyword))).Distinct()
+            .Where(term => !answered.Contains((term.ImageId, term.Term))).ToList();
+        return (images, open);
+    }
+
+    private static string TermKey(string? term) => term?.Trim().ToLowerInvariant() ?? "";
+
     private IQueryable<MedData> Available(ImageSelectionFilters filters, bool isStudent, string userId) => isStudent
         ? InStudy(filters, true).Where(image => !image.IsAnnotatedByStudent && (image.LockedByStudentUserId == null || image.LockedByStudentUserId == userId))
         : InStudy(filters, false).Where(image => !image.IsAnnotated && (image.LockedByUserId == null || image.LockedByUserId == userId)

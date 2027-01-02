@@ -60,11 +60,17 @@
                             <button id="next-button" type="button" class="button btn btn-block" disabled>
                                 Save and Next Term
                             </button>
+                            <button
+                                data-description="Skip to the next image if the case is out of your speciality"
+                                id="skip-image-button" type="button" class="button btn">
+                                Skip the case
+                            </button>
                         </div>
+                        @* Opens the Progress window (_ProgressDialog, progressPanel.js), out in the bottom right corner where Skip the case was. *@
                         <button
-                            data-description="Skip to the next image if the case is out of your speciality"
-                            id="skip-image-button" type="button" class="button btn">
-                            Skip the case
+                            data-description="See your daily progress, what you have annotated and what remains, and the whole study's progress"
+                            id="progress-button" type="button" class="button btn" aria-haspopup="dialog">
+                            <i class="bi bi-bar-chart-line" aria-hidden="true"></i> Progress
                         </button>
                     </div>
                     </div>
@@ -164,6 +170,7 @@ else
 }
 
 <partial name="_Tutorial" />
+<partial name="_ProgressDialog" />
 
 <script nonce="@Context.Items[SecurityHeaders.NonceKey]">
     window.annotatedMedData = @Html.Raw(Json.Serialize(AnnotationImage.From(Model)));
@@ -183,3 +190,7 @@ else
 <script src="~/js/sharedOutlines.js" asp-append-version="true" defer></script>
 <script src="~/js/professionalPage.js" asp-append-version="true" defer></script>
 <script src="~/js/tutorial.js" asp-append-version="true" defer></script>
+@* The Progress window's charts: Chart.js and the admin Overview's data shaping, then the window itself. *@
+<script src="~/lib/chart.js/dist/chart.umd.min.js" defer></script>
+<script src="~/js/admin/adminCharts.js" asp-append-version="true" defer></script>
+<script src="~/js/progressPanel.js" asp-append-version="true" defer></script>

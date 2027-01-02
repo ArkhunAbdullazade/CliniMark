@@ -1,0 +1,91 @@
+@using CliniMark.Presentation.Areas.Admin.Models
+@model CliniMark.Infrastructure.Services.AnnotatorProgress
+@*
+    Body of the Progress window (progressPanel.js loads it from Home/Progress each time the window opens, then draws the
+    two charts from the data block at the end). The study's part is counted exactly as on the admin Overview and the
+    Medical terms page; nothing here names or compares another participant.
+*@
+@{
+    var you = Model.You;
+    var study = Model.Study;
+    var chartData = new
+    {
+        activity = Model.Activity.Select(bucket => new { hour = AdminUi.Iso(bucket.HourUtc), specialist = bucket.Specialist, student = 0 }),
+        categories = Model.Categories.ToDictionary(pair => pair.Key, pair => pair.Value.Select(item => new
+        {
+            value = item.Value,
+            label = AdminUi.Label(item.Value),
+            specialist = new { done = item.Specialist.Done, active = item.Specialist.InProgress, open = item.Specialist.Open }
+        }))
+    };
+    string N(int value) => value.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+    string Width(int part, int whole) => AdminUi.Share(part, whole).ToString(System.Globalization.CultureInfo.InvariantCulture) + "%";
+    var yourRows = new[] { ("Images", you.ImagesDone, you.ImagesLeft), ("Medical terms", you.TermsDone, you.TermsLeft), ("Unique medical terms", you.UniqueTermsDone, you.UniqueTermsLeft) };
+    var studyRows = new[] { ("Images", study.ImagesDone, study.ImagesLeft), ("Medical terms", study.TermsDone, study.TermsLeft), ("Unique medical terms", study.UniqueTermsDone, study.UniqueTermsLeft) };
+}
+
+<section class="pw-section" aria-labelledby="pw-daily-title">
+    <h3 class="pw-title" id="pw-daily-title">Your daily progress</h3>
+    <p class="pw-note">Medical terms you answered each day, in your local time</p>
+    @if (Model.Activity.Count == 0)
+    {
+        <p class="pw-empty">Your days will show here once you save your first term.</p>
+    }
+    else
+    {
+        <div class="pw-chart"><canvas id="pw-activity-chart" aria-label="Medical terms you answered per day"></canvas></div>
+    }
+</section>
+
+<section class="pw-section" aria-labelledby="pw-you-title">
+    <h3 class="pw-title" id="pw-you-title">Your annotations</h3>
+    <table class="pw-table">
+        <thead><tr><th scope="col"><span class="visually-hidden">Item</span></th><th scope="col">Annotated by you</th><th scope="col">Remaining in your filters</th></tr></thead>
+        <tbody>
+            @foreach (var (label, done, left) in yourRows)
+            {
+                <tr><th scope="row">@label</th><td data-pw-you="@label">@N(done)</td><td>@N(left)</td></tr>
+            }
+        </tbody>
+    </table>
+    <p class="pw-note">An image counts once you have answered all its terms. Each medical term counts once per image; unique medical terms count each term once, whichever images it is on. Remaining: the images you can still be given with your current filters, and the terms on them nobody has answered yet.</p>
+</section>
+
+<section class="pw-section" aria-labelledby="pw-study-title">
+    <h3 class="pw-title" id="pw-study-title">The whole study</h3>
+    <table class="pw-table pw-table-study">
+        <thead><tr><th scope="col"><span class="visually-hidden">Item</span></th><th scope="col">Annotated</th><th scope="col">Remaining</th><th scope="col">Done</th></tr></thead>
+        <tbody>
+            @foreach (var (label, done, left) in studyRows)
+            {
+                <tr>
+                    <th scope="row">@label</th><td data-pw-study="@label">@N(done)</td><td>@N(left)</td>
+                    <td class="pw-share-cell">
+                        <div class="pw-share">
+                            <span class="pw-bar" role="img" aria-label="@AdminUi.Percent(done, done + left) annotated"><span style="width:@Width(done, done + left)"></span></span>
+                            <span class="pw-percent">@AdminUi.Percent(done, done + left)</span>
+                        </div>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <p class="pw-note">Annotated by all specialists together. Figures refresh at most once a minute.</p>
+
+    <div class="pw-category-head">
+        <div>
+            <h4 class="pw-subtitle">Progress by category</h4>
+            <p class="pw-note">Images per value, split into done, in progress and open</p>
+        </div>
+        <select class="form-select form-select-sm w-auto" id="pw-category-dimension" aria-label="Category">
+            @foreach (var key in Model.Categories.Keys)
+            {
+                <option value="@key">@key</option>
+            }
+        </select>
+    </div>
+    <div class="pw-legend"><span><i class="done"></i>Done</span><span><i class="active"></i>In progress</span><span><i class="open"></i>Open</span></div>
+    <div class="pw-chart pw-chart-tall" id="pw-category-box"><canvas id="pw-category-chart" aria-label="Progress by category chart"></canvas></div>
+</section>
+
+<script type="application/json" id="pw-data">@Html.Raw(System.Text.Json.JsonSerializer.Serialize(chartData))</script>

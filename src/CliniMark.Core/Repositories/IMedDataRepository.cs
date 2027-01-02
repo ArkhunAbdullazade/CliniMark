@@ -25,6 +25,13 @@ public interface IMedDataRepository
     Task<IReadOnlyList<AnnotatedMedData>?> GetProfessionalAnnotationsAsync(int medDataId, User user);
     Task<bool> RefreshAssignmentAsync(int medDataId, string userId, bool isStudent);
     Task<int> CountAvailableAsync(ImageSelectionFilters filters, bool isStudent, string userId);
+
+    /// <summary>
+    /// For a specialist's Progress window: how many images are still open to them in their selection (as
+    /// <see cref="CountAvailableAsync"/>), and the terms on those images that no specialist has answered yet, one entry
+    /// per image and term (the term in lower case).
+    /// </summary>
+    Task<(int Images, IReadOnlyList<(int ImageId, string Term)> OpenTerms)> RemainingForAsync(ImageSelectionFilters filters, string userId);
     Task<IReadOnlyList<(string Modality, int Available)>> CountAvailableByModalityAsync(ImageSelectionFilters filters, bool isStudent, string userId);
     Task<int> CountCompletedByAsync(User user, bool isStudent);
     Task AddProblemReportAsync(ProblemReport report);

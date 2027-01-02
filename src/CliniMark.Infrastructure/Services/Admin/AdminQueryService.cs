@@ -482,6 +482,18 @@ public sealed class AdminQueryService
     }
 
     /// <summary>
+    /// The whole study's term totals as the Medical terms page counts them with no filter, cached for a minute like the
+    /// Overview. The specialists' Progress window shows them.
+    /// </summary>
+    public async Task<TermSummary> GetTermTotalsAsync(CancellationToken cancellationToken = default)
+    {
+        if (cache.TryGetValue("study-term-totals", out TermSummary? cached) && cached != null) return cached;
+        var (_, summary) = await GetTermsAsync(new TermQuery(), cancellationToken);
+        cache.Set("study-term-totals", summary, TimeSpan.FromSeconds(60));
+        return summary;
+    }
+
+    /// <summary>
     /// The Medical terms page. Terms come from the images in the study (with a link) that match the category filters;
     /// a term counts as annotated on an image once any specialist answered it there, in a complete set or not.
     /// </summary>

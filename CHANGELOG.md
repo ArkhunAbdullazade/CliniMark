@@ -4,6 +4,17 @@ What changed in CliniMark and why, newest first. Git holds every line of every c
 
 Database changes are in `src/CliniMark.Presentation/Migrations`, and each release that changes the database has a script in `deployment/`.
 
+## 2027-01-02: Progress window for specialists (test site first)
+
+At the study lead's request:
+
+- **Buttons under the image.** Skip the case now sits right after Save and Next Term. Its old place, the bottom right corner, holds a new light blue **Progress** button. On mid-size screens the buttons are slightly tighter so they stay on one line; when they still don't fit beside Filters they wrap instead of covering it.
+- **Progress window.** Progress opens a window that loads fresh each time (`Home/Progress`, `AnnotatorProgressService`):
+  - **Your daily progress:** the medical terms the specialist answered each day, in their local time, drawn like the Overview's Annotation activity chart.
+  - **Your annotations:** images, medical terms (one per image) and unique medical terms they annotated, and what remains in their filters (images they can still be given, the terms on them nobody has answered, and the distinct terms among those). An image counts once they answered all its terms, as on the participant page.
+  - **The whole study:** images, medical terms and unique medical terms annotated and remaining, counted exactly as on the Overview and the Medical terms page, and the Overview's Progress by category chart with its Speciality / Modality / Body region list.
+- Nothing in the window names or compares another participant. The image timer pauses while it is open. Students' pages are unchanged. No database change.
+
 ## 2026-12-30: retired categories, A to Z lists, Previous/Next from any list, answers by kind
 
 At the study lead's request:

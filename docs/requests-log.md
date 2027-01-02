@@ -614,3 +614,18 @@ Decisions: the 6 images (263, 264, 302, 364, 665, 666) had been finished by one 
 > I decided that for now we don't need any progress report or to share anything with clinicians, so forget about it all
 
 Decisions: the "Your progress" panel is dropped and never went live; the test site is back on the live version. Nothing about progress is shared with clinicians.
+
+**2027-01-02**
+
+> I wanna have the following changes and additions to our platform: 
+>
+> 1. Place "Skip the case" button right next to "Save and Next term", and in the place of "Skip the case", where it is now, place a new button in light blue color, called "Progress". 
+>
+> 2. This new progress button is very important and it must lead to a pop up window which will contain all the following details: 
+> a. annotator's daily progress bar chart, similar to one we have on the Overview page on Admin's panel, just this time only progress of the specific annotator
+> b. How many images, terms, unique terms have the annotator already annotated, and how many remains to annotate
+> c. stats about how many images are already annotated, exactly how it is in our main Overview page, the vertical barchart with 3 filter selections, plus info about how many images, medterms, and unique medical terms are already annotated and how many still remaining 
+>
+> Implement these for now on test site
+
+Decisions: specialists only (students annotate on a different page). The daily chart counts the medical terms the annotator answered per day, as the Overview's activity chart counts answers. "Remaining" for the annotator means within their current filters: the images they can still be given, the terms on them nobody has answered yet, and the distinct terms among those. The study part reuses the Overview's and the Medical terms page's own figures, so the numbers always agree with the admin pages. This reverses the 2026-12-31 decision not to share progress with clinicians.

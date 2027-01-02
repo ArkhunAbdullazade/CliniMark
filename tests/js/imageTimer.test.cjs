@@ -12,9 +12,9 @@ const ok = () => ({ok: true, json: async () => ({success: true, recorded: true})
 function harness() {
   let now = 1_000_000;
   const timers = [], timeouts = [], requests = [], responses = [], listeners = {}, windowListeners = {};
-  const tutorial = {open: false}, focus = {value: true};
+  const tutorial = {open: false}, progress = {open: false}, focus = {value: true};
   const document = {hidden: false, hasFocus: () => focus.value,
-    getElementById(id) { return id === 'tutorial-dialog' ? tutorial : null; },
+    getElementById(id) { return id === 'tutorial-dialog' ? tutorial : id === 'progress-dialog' ? progress : null; },
     addEventListener(name, callback) { (listeners[name] ||= new Set()).add(callback); },
     removeEventListener(name, callback) { listeners[name]?.delete(callback); }};
   const window = {
@@ -34,7 +34,7 @@ function harness() {
   const timer = window.trackImageTime({imageId: 42, token: 'csrf-token'});
   // Runs the one-second timer the given number of times, a second apart.
   const seconds = async count => { for (let i = 0; i < count; i++) { now += 1000; timers[0]?.(); await flush(); } };
-  return {timer, window, document, tutorial, focus, requests, responses, timeouts, seconds,
+  return {timer, window, document, tutorial, progress, focus, requests, responses, timeouts, seconds,
     advance: ms => { now += ms; },
     input: async name => { for (const callback of [...(listeners[name] || [])]) callback(); await flush(); },
     fire: async name => { for (const callback of [...(listeners[name] || [])]) callback(); await flush(); },
@@ -87,6 +87,19 @@ test('stops counting after one minute without input, in a hidden tab and while t
   h.tutorial.open = false;
   await h.seconds(2);
   assert.equal(h.timer.seconds(), 77);
+});
+
+test('reading the Progress window is not time on the image', async () => {
+  const h = harness();
+  await h.seconds(5);
+  h.progress.open = true;
+  await h.input('pointermove');
+  await h.seconds(20);
+  assert.equal(h.timer.seconds(), 5, 'Nothing counts while the window is open, even while the mouse moves over it');
+  h.progress.open = false;
+  await h.input('pointermove');
+  await h.seconds(3);
+  assert.equal(h.timer.seconds(), 8);
 });
 
 test('another program in front stops counting at once, even with the page still on screen', async () => {
