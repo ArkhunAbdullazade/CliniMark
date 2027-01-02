@@ -629,3 +629,13 @@ Decisions: the "Your progress" panel is dropped and never went live; the test si
 > Implement these for now on test site
 
 Decisions: specialists only (students annotate on a different page). The daily chart counts the medical terms the annotator answered per day, as the Overview's activity chart counts answers. "Remaining" for the annotator means within their current filters: the images they can still be given, the terms on them nobody has answered yet, and the distinct terms among those. The study part reuses the Overview's and the Medical terms page's own figures, so the numbers always agree with the admin pages. This reverses the 2026-12-31 decision not to share progress with clinicians.
+
+> 1. no need for these descriptive texts, such as "An image counts once you have answered all its terms. Each medical term counts once per image; unique medical terms count each term once, whichever images it is on. Remaining: the images you can still be given with your current filters, and the terms on them nobody has answered yet" or "Medical terms you answered each day, in your local time". Leave only the one under Progress, and delete the rest 
+>
+> 2. these two must be clearly separated "Clinicians Progress" and "Oerall Project Progress". Choose different colors for these two. 
+>
+> 3. replace "Unique" with "DIstinct" medical terms. 
+>
+> 4. Add one more thing: for each participant I typically prepare Image order. Place in this progress page the same Image order as we have it on participant's page within Admin panel. Only the Image Order part, without filter selections or any possibility to change/modify anything. This is only for illustrative purposes, the goal is to let a participant know what ordering is assigned to them.
+
+Decisions: the titles are written "Clinician's Progress" and "Overall Project Progress"; the clinician's block is green-teal and the project's block the Overview's blue. The image order is the participant page's own list (same query), worded for the participant ("left for you here", "Your next new image comes from here"), with no controls.

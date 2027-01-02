@@ -74,6 +74,37 @@ public sealed class AnnotatorProgressTests
     }
 
     [Fact]
+    public async Task TheySeeTheImageOrderTheStudyTeamSetForThemAsOnTheirParticipantPage()
+    {
+        await using var db = await Fixture.CreateAsync();
+        Assert.Empty((await db.Service.GetAsync(db.First.Id))!.ImageOrder);
+
+        var added = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        db.Context.ParticipantPriorities.AddRange(
+            new ParticipantPriority { UserId = db.First.Id, Position = 1, Modality = "mri", Speciality = "neurology", BodyRegion = "brain", Count = 1, CreatedAt = added },
+            new ParticipantPriority { UserId = db.First.Id, Position = 2, Modality = "ct", Speciality = "cardiology", CreatedAt = added },
+            new ParticipantPriority { UserId = db.First.Id, Position = 3, Modality = "x-ray", Speciality = "orthopedics", Count = 5, CreatedAt = added },
+            new ParticipantPriority { UserId = db.Second.Id, Position = 1, Modality = "ct", CreatedAt = added });
+        await db.Context.SaveChangesAsync();
+        await db.AnswerAsync(db.First, 4, "finding", "Save and Next Term", new DateTime(2026, 12, 19, 9, 0, 0, DateTimeKind.Utc));
+        await db.AnswerAsync(db.First, 1, "finding", "Save and Next Term", new DateTime(2026, 12, 29, 9, 0, 0, DateTimeKind.Utc));
+        await db.DoneAsync(1, 4);
+
+        var order = (await db.Service.GetAsync(db.First.Id))!.ImageOrder;
+        // Brain MRIs: count of 1 reached by image 4 (image 5 is still open, but the step has moved on). Cardiology CTs
+        // (no count): image 1 done, images 2 and 3 open, so their next image comes from here. Orthopedic X-rays are
+        // outside their filters.
+        Assert.Equal(["1 count 1 done 1 left 1 in", "2 count - done 1 left 2 in next", "3 count 5 done 0 left 0 out"],
+            order.Select(step => $"{step.Position} count {step.Count?.ToString() ?? "-"} done {step.Done} left {step.LeftForThem} {(step.InTheirSelection ? "in" : "out")}{(step.Current ? " next" : "")}"));
+        // Exactly what the study team sees on the participant page.
+        var person = (await db.Queries.GetPeopleAsync()).Single(item => item.Id == db.First.Id);
+        static string Describe(PriorityRow step) => $"{step.Id} {step.Position} {string.Join(",", step.Modalities)}/{string.Join(",", step.Specialities)}/"
+            + $"{string.Join(",", step.BodyRegions)} {step.Count} {step.Done} {step.LeftForThem} {step.InTheirSelection} {step.Current}";
+        Assert.Equal((await db.Queries.GetPrioritiesAsync(person)).Select(Describe), order.Select(Describe));
+        Assert.Equal("1 1 mri/neurology/brain 1 1 1 True False", Describe(order[0]));
+    }
+
+    [Fact]
     public async Task UnknownPeopleGetNothingAndNoSelectionLeavesNothing()
     {
         await using var db = await Fixture.CreateAsync();
@@ -92,6 +123,7 @@ public sealed class AnnotatorProgressTests
         private readonly IServiceScope scope;
         public MedDataDbContext Context { get; }
         public AnnotatorProgressService Service { get; }
+        public AdminQueryService Queries { get; }
         public User First { get; } = Person("first", "ct,mri", "cardiology,neurology");
         public User Second { get; } = Person("second", "ct", "cardiology");
         public User Third { get; } = Person("third", "mri", "neurology");
@@ -102,8 +134,8 @@ public sealed class AnnotatorProgressTests
             this.provider = provider;
             scope = provider.CreateScope();
             Context = scope.ServiceProvider.GetRequiredService<MedDataDbContext>();
-            Service = new AnnotatorProgressService(Context, new MedDataRepository(Context),
-                new AdminQueryService(Context, new MemoryCache(new MemoryCacheOptions()), Options.Create(new AdminOptions())));
+            Queries = new AdminQueryService(Context, new MemoryCache(new MemoryCacheOptions()), Options.Create(new AdminOptions()));
+            Service = new AnnotatorProgressService(Context, new MedDataRepository(Context), Queries);
         }
 
         public static async Task<Fixture> CreateAsync()

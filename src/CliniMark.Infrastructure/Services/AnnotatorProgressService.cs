@@ -7,17 +7,19 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CliniMark.Infrastructure.Services;
 
-/// <summary>Annotated and remaining images, terms (one per image and term) and different terms.</summary>
+/// <summary>Annotated and remaining images, terms (one per image and term) and distinct terms.</summary>
 public sealed record ProgressFigures(int ImagesDone, int ImagesLeft, int TermsDone, int TermsLeft, int UniqueTermsDone, int UniqueTermsLeft);
 
 /// <summary>
 /// What a specialist's Progress window shows (requested 2027-01-02): their saved answers per hour (UTC, grouped into
-/// local days in the browser, as on the Overview), their own figures, and the whole study's figures and progress by
-/// category exactly as the Overview counts them.
+/// local days in the browser, as on the Overview), their own figures, the image order the study team set for them
+/// (read-only, as on their admin participant page), and the whole study's figures and progress by category exactly as
+/// the Overview counts them.
 /// </summary>
 public sealed record AnnotatorProgress(
     IReadOnlyList<ActivityBucket> Activity,
     ProgressFigures You,
+    IReadOnlyList<PriorityRow> ImageOrder,
     ProgressFigures Study,
     IReadOnlyDictionary<string, IReadOnlyList<CategoryProgress>> Categories,
     DateTime StudyAsOf);
@@ -27,10 +29,12 @@ public sealed record AnnotatorProgress(
 /// <list type="bullet">
 /// <item>images: those where they answered every term (as on the study team's participant page);</item>
 /// <item>terms: the image-and-term pairs they answered, with any answer (outline, not visible or uncertain);</item>
-/// <item>different terms: the distinct term texts among those (case and outer spaces ignored);</item>
+/// <item>distinct terms: the distinct term texts among those (case and outer spaces ignored);</item>
 /// <item>left: the images still open to them in their filters, the terms on them nobody has answered yet, and the
 /// distinct texts among those terms.</item>
 /// </list>
+/// Their image order is the admin participant page's (<see cref="AdminQueryService.GetPrioritiesAsync"/>), shown
+/// without any way to change it.
 /// The study's figures come from the Overview (images done of those specialists can annotate) and the Medical terms
 /// page with no filter (terms and different terms answered by any specialist), both cached for a minute. Nothing here
 /// names or compares another participant.
@@ -63,7 +67,11 @@ public sealed class AnnotatorProgressService(MedDataDbContext context, IMedDataR
         var study = new ProgressFigures(overview.Specialist.Done, Math.Max(0, overview.Specialist.Eligible - overview.Specialist.Done),
             terms.AnsweredPairs, Math.Max(0, terms.Pairs - terms.AnsweredPairs), terms.Annotated, terms.NotYet);
 
-        return new AnnotatorProgress(activity, you, study, overview.Categories, overview.GeneratedAt);
+        var people = await AdminData.LoadPeopleAsync(context, cancellationToken);
+        var person = people.All.FirstOrDefault(item => item.Id == userId);
+        IReadOnlyList<PriorityRow> order = person == null ? [] : await queries.GetPrioritiesAsync(person, cancellationToken);
+
+        return new AnnotatorProgress(activity, you, order, study, overview.Categories, overview.GeneratedAt);
     }
 
     private static DateTime HourStart(DateTime at)

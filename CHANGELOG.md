@@ -14,6 +14,7 @@ At the study lead's request:
   - **Your annotations:** images, medical terms (one per image) and unique medical terms they annotated, and what remains in their filters (images they can still be given, the terms on them nobody has answered, and the distinct terms among those). An image counts once they answered all its terms, as on the participant page.
   - **The whole study:** images, medical terms and unique medical terms annotated and remaining, counted exactly as on the Overview and the Medical terms page, and the Overview's Progress by category chart with its Speciality / Modality / Body region list.
 - Nothing in the window names or compares another participant. The image timer pauses while it is open. Students' pages are unchanged. No database change.
+- **Second round, same day.** Only the note under the window's title remains; the other explanations are gone. The window is split into two coloured blocks, **Clinician's Progress** (green-teal: daily progress, their annotations, and their image order) and **Overall Project Progress** (the Overview's blue). "Unique medical terms" now reads "Distinct medical terms". **Your image order** shows the steps the study team set on their participant page, read-only, with the same counts, progress and "next new image comes from here" marker.
 
 ## 2026-12-30: retired categories, A to Z lists, Previous/Next from any list, answers by kind
 

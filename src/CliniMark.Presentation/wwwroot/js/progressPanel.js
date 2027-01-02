@@ -14,9 +14,10 @@
   let loading = 0;
   let charts = [];
 
-  // The admin Overview's colours (admin.css), which annotation pages don't load.
+  // The clinician's own chart in their block's green-teal; the project's chart in the admin Overview's blues (admin.css,
+  // which annotation pages don't load). Keep in step with annotationWorkspace.css (.pw-you, .pw-study).
   const COLORS = {
-    series: "#2c5f7f", done: "#213e4f", active: "#5d8ca6", open: "#d3dee4",
+    series: "#0f7a64", done: "#213e4f", active: "#5d8ca6", open: "#d3dee4",
     ink: "#1b252b", muted: "#5a6972", line: "#d6dcdf", lineSoft: "#e7ebed"
   };
 
