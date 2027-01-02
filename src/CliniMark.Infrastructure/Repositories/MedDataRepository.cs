@@ -62,24 +62,7 @@ public class MedDataRepository : IMedDataRepository
         var free = eligible.Where(image => isStudent
             ? image.LockedByStudentUserId == null
             : image.LockedByUserId == null && !context.ImageSkips.Any(skip => skip.MedDataId == image.Id && skip.UserId == userId));
-        // The order the study team set for this participant comes first, step by step, always within their own selection.
-        // A step with a count is passed over once they have completed that many images in it.
-        if (assigned == null)
-        {
-            var steps = await context.ParticipantPriorities.AsNoTracking().Where(priority => priority.UserId == userId)
-                .OrderBy(priority => priority.Position).ThenBy(priority => priority.Id).ToListAsync();
-            var credit = steps.Any(step => step.Count != null)
-                ? ParticipantPriority.Credit(steps, await ImageOrderProgress.CompletedAsync(context, isStudent
-                    ? await context.Users.Where(user => user.Id == userId).Select(user => user.Email).SingleOrDefaultAsync()
-                    : ownerEmail, isStudent))
-                : [];
-            foreach (var step in steps.Where(step => !step.Reached(credit)))
-            {
-                assigned = await MatchingStep(free, step).OrderBy(image => image.Id).FirstOrDefaultAsync();
-                if (assigned != null) break;
-            }
-        }
-        assigned ??= await free.OrderBy(image => image.Id).FirstOrDefaultAsync();
+        assigned ??= await NextFreeAsync(free, userId, isStudent, ownerEmail);
         if (assigned != null)
         {
             // Every page load by the holder refreshes the lock time, so only abandoned locks look idle.
@@ -98,6 +81,46 @@ public class MedDataRepository : IMedDataRepository
         await context.SaveChangesAsync();
         await transaction.CommitAsync();
         return (assigned, counter);
+    }
+
+    /// <summary>
+    /// The next image for someone holding none: the order the study team set for this participant comes first, step by
+    /// step, always within their own selection (a step with a count is passed over once they have completed that many
+    /// images in it); then the lowest free image. Shared by the assignment and the admin's read-only preview.
+    /// </summary>
+    private async Task<MedData?> NextFreeAsync(IQueryable<MedData> free, string userId, bool isStudent, string? ownerEmail)
+    {
+        var steps = await context.ParticipantPriorities.AsNoTracking().Where(priority => priority.UserId == userId)
+            .OrderBy(priority => priority.Position).ThenBy(priority => priority.Id).ToListAsync();
+        var credit = steps.Any(step => step.Count != null)
+            ? ParticipantPriority.Credit(steps, await ImageOrderProgress.CompletedAsync(context, isStudent
+                ? await context.Users.Where(user => user.Id == userId).Select(user => user.Email).SingleOrDefaultAsync()
+                : ownerEmail, isStudent))
+            : [];
+        foreach (var step in steps.Where(step => !step.Reached(credit)))
+        {
+            var found = await MatchingStep(free, step).OrderBy(image => image.Id).FirstOrDefaultAsync();
+            if (found != null) return found;
+        }
+        return await free.OrderBy(image => image.Id).FirstOrDefaultAsync();
+    }
+
+    /// <summary>
+    /// For the study team's read-only preview of a specialist's annotation page: the image they hold now (the one their
+    /// page would show), or else the image they would be given next. Nothing is written: no lock is taken or refreshed.
+    /// </summary>
+    public async Task<(MedData? Image, bool Held)> PeekProfessionalImageAsync(User user)
+    {
+        var filters = UserFilters(user);
+        if (!filters.HasSelection) return (null, false);
+        var eligible = InStudy(filters, false).AsNoTracking().Where(image => !image.IsAnnotated);
+        var held = await eligible.Where(image => image.LockedByUserId == user.Id).OrderBy(image => image.Id).FirstOrDefaultAsync();
+        if (held != null) return (held, true);
+        var free = eligible.Where(image => image.LockedByUserId == null
+            && !context.ImageSkips.Any(skip => skip.MedDataId == image.Id && skip.UserId == user.Id));
+        var next = await NextFreeAsync(free, user.Id, false, user.Email);
+        if (next != null) next.KeywordStates = await BuildKeywordStatesAsync(next.Id, user.Email);
+        return (next, false);
     }
 
     // The images a selection covers for a role: in the study, with a link, and (for specialists) at least one term.

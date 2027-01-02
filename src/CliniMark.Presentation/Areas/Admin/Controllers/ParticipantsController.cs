@@ -1,17 +1,76 @@
 using CliniMark.Core.Models;
 using CliniMark.Core.Repositories;
 using CliniMark.Core.Services;
+using CliniMark.Infrastructure.Services;
 using CliniMark.Infrastructure.Services.Admin;
 using CliniMark.Presentation.Areas.Admin.Models;
 using CliniMark.Presentation.Dtos;
+using CliniMark.Presentation.Models;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CliniMark.Presentation.Areas.Admin.Controllers;
 
 public class ParticipantsController(AdminQueryService queries, AssignmentAdminService assignments, ParticipantAdminService participants,
-    IMedDataRepository images, UserManager<User> users) : AdminController
+    IMedDataRepository images, UserManager<User> users, AnnotatorProgressService progress) : AdminController
 {
+    /// <summary>
+    /// A specialist's annotation page exactly as they see it, read-only (requested 2027-01-02): the image they hold now,
+    /// or else the one they would be given next, with their saved answers, header progress and Progress window. Nothing
+    /// is written: no lock is taken or refreshed, no time is recorded and every save is blocked (previewMode.js; the
+    /// annotation endpoints also refuse admins). No password is needed or seen.
+    /// </summary>
+    [HttpGet]
+    public async Task<IActionResult> Preview(string id)
+    {
+        var user = await users.FindByIdAsync(id);
+        if (user == null) return NotFound();
+        if (!await users.IsInRoleAsync(user, "Professional"))
+        {
+            Flash("The annotation page preview is for specialists.", success: false);
+            return RedirectToAction(nameof(Details), new { id });
+        }
+        var (image, held) = await images.PeekProfessionalImageAsync(user);
+        var (done, total) = await progress.CountsAsync(user);
+        ViewBag.Counter = $"{done}/{total}";
+        ViewBag.TutorialRequired = false;
+        if (image == null) ViewBag.CompletedByMe = await images.CountCompletedByAsync(user, isStudent: false);
+        ViewBag.MedDataKeywords = image != null ? (await images.GetKeywordsByMedDataIdAsync(image.Id)).ToList() : null;
+        ViewBag.MetadataOptions = image != null ? MetadataCheckOptions.ForPage(await images.GetAddedMetadataValuesAsync()) : null;
+        ViewBag.Preview = new AnnotationPreview(user.Id, string.IsNullOrWhiteSpace(user.FullName) ? "this participant" : user.FullName.Trim(), held,
+            Url.Action(nameof(Details), new { id })!, Url.Action(nameof(PreviewAnnotations), new { id })!, Url.Action(nameof(PreviewProgress), new { id })!);
+        return View("~/Views/Home/Professional.cshtml", image);
+    }
+
+    /// <summary>The preview's copy of the annotation page's one read (MedData/CurrentAnnotations), for the participant.</summary>
+    [HttpGet]
+    public async Task<IActionResult> PreviewAnnotations(string id, int medDataId)
+    {
+        var user = await users.FindByIdAsync(id);
+        if (user == null || medDataId <= 0) return NotFound(new { success = false });
+        // An image they don't hold (the one they would get next) has nothing of theirs on it yet.
+        var annotations = await images.GetProfessionalAnnotationsAsync(medDataId, user) ?? [];
+        var customs = await images.GetCustomAnnotationsAsync(medDataId, user) ?? [];
+        var checks = await images.GetMetadataChecksAsync(medDataId, user) ?? [];
+        var imageComment = await images.GetImageCommentAsync(medDataId, user.Id);
+        return Json(new
+        {
+            success = true,
+            imageComment = imageComment?.Text ?? "",
+            annotations = annotations.Select(item => new { item.ExtractedKeyword, item.PressedButton, item.BoxCoordinates, item.Comment, item.TechnicalProblem, item.OutlineCopiedFrom }),
+            customAnnotations = customs.Select(item => new { item.Id, item.Term, item.Coordinates }),
+            metadataChecks = checks.Select(item => new { item.Field, item.Verdict, item.CorrectedValue, item.IsNewValue })
+        });
+    }
+
+    /// <summary>The preview's Progress window: the participant's own, as Home/Progress gives it to them.</summary>
+    [HttpGet]
+    public async Task<IActionResult> PreviewProgress(string id, CancellationToken cancellationToken)
+    {
+        var model = await progress.GetAsync(id, cancellationToken);
+        return model == null ? NotFound() : PartialView("~/Views/Home/_Progress.cshtml", model);
+    }
+
     public async Task<IActionResult> Index(string? role, string? search, string? access, CancellationToken cancellationToken)
     {
         // Specialists only; students are listed on the Students page.

@@ -192,16 +192,16 @@ class CanvasManager {
       toolsContainer.style.position = "fixed";
       
       // Each tool slides out its name on hover; the longer description follows after two seconds (hoverDescriptions.js).
-      const rectButton = this.createToolButton("rectangle", "../images/rectangle.svg", "Boundary Box", true,
+      const rectButton = this.createToolButton("rectangle", "/images/rectangle.svg", "Boundary Box", true,
         "Draw a rectangular boundary box around the area. Drag it to move it; use its corner handles to resize, the round handle to rotate, and X to delete.");
       
-      const freehandButton = this.createToolButton("freehand", "../images/freehand.svg", "Freehand Contour", false,
+      const freehandButton = this.createToolButton("freehand", "/images/freehand.svg", "Freehand Contour", false,
         "Draw a closed freehand contour around the area. Drag it to move it, and use X to delete.");
       
-      const customButton = custom ? this.createToolButton("custom", "../images/custom-annotation.svg", "Custom annotation", false,
+      const customButton = custom ? this.createToolButton("custom", "/images/custom-annotation.svg", "Custom annotation", false,
         "Additionally annotate and register any medical term not mentioned or not highlighted in the image description") : null;
 
-      const zoomButton = this.createToolButton("zoom", "../images/zoom-area.svg", "Zoom to Area", false,
+      const zoomButton = this.createToolButton("zoom", "/images/zoom-area.svg", "Zoom to Area", false,
         "Drag a box over the image to see it enlarged.");
       
       toolsContainer.appendChild(rectButton);

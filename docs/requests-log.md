@@ -650,3 +650,13 @@ Decisions: the titles are written "Clinician's Progress" and "Overall Project Pr
 > 5. Comments and Report a technical problem toggle down windows are too wide, make them at half width, keep the same length though.
 
 Decisions: asked about item 2 because the note is the only notice that the texts were shortened, which the Creative Commons licences require; the study lead chose the short neutral note "Text shortened; image unchanged." (shown on the page only; stored credit lines unchanged). M/N: M = images the specialist completed (as in the Progress window), N = M + images still open to them in their current filters, so M/N matches the window's Images row. The light sky blue applies to the terms still to answer and to those answered Not visible or Uncertain (they shared the mustard colour); the current term stays red. The half-width boxes apply from 851 px up; the narrower tablet column keeps full width.
+
+> 1. no need to hghlight yet to be annotated medical terms into blue, it is enought to just color them into light blue. And mak eit light blue, not dark blue, more like a sky blue. Keep only the current term highlighted in red. 
+>
+> 2. make filter toggle list also blue in Overall Project Progress part of the progress window.
+>
+> 3. Chnage colors inside the progress page from green and blue to warm green and warm blue, more like pastel colors. 
+>
+> 4. I wanna be able to view the page of every participants annotation page. If I need their passwords for this, and If we register them, then give me the list of username and passwords. If possible to view it without knowing the password, I wanna have that option. My point is that even tho i can on a test site see how things look, I also wanna see how live for any participant things look too.
+
+Decisions: no password list. Passwords are stored one-way and can't be read, and resetting them would lock participants out. Instead the admin gets a read-only "View their annotation page" that needs no password and changes nothing (no lock, no time, no saves). It shows the image they hold, or the one they would get next. Specialists only. The sky blue (#2f9ad8) is the lightest blue that stays readable as bold text on white. The pastel colours are warm green (#9ccc83) and periwinkle blue (#8098d9), with dark text on the title bars. Test site first; go-live on the study lead's word.

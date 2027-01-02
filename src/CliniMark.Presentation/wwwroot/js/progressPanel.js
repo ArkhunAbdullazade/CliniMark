@@ -14,10 +14,10 @@
   let loading = 0;
   let charts = [];
 
-  // The clinician's own chart in their block's green-teal; the project's chart in the admin Overview's blues (admin.css,
-  // which annotation pages don't load). Keep in step with annotationWorkspace.css (.pw-you, .pw-study).
+  // Pastel colours: the clinician's own chart in their block's warm green, the project's chart in warm blues. Keep in
+  // step with annotationWorkspace.css (.pw-you, .pw-study).
   const COLORS = {
-    series: "#0f7a64", done: "#213e4f", active: "#5d8ca6", open: "#d3dee4",
+    series: "#9ccc83", done: "#8098d9", active: "#b6c4ee", open: "#e4e9f8",
     ink: "#1b252b", muted: "#5a6972", line: "#d6dcdf", lineSoft: "#e7ebed"
   };
 

@@ -3,12 +3,22 @@
 @{
     var medDataKeywords = (ViewBag.MedDataKeywords as IList<string?>)?.Where(keyword => !string.IsNullOrWhiteSpace(keyword)).Distinct().ToList();
     var counter = ViewBag.Counter as string;
+    // Set only on the study team's read-only preview of this page (Admin/Participants/Preview, previewMode.js).
+    var preview = ViewBag.Preview as AnnotationPreview;
 
 }
 
 <link rel="stylesheet" href="~/css/annotationWorkspace.css" asp-append-version="true" />
 <link rel="stylesheet" href="~/lib/bootstrap-icons/font/bootstrap-icons.min.css" />
 @Html.AntiForgeryToken()
+@if (preview != null)
+{
+    <div class="preview-banner" role="status">
+        <i class="bi bi-eye" aria-hidden="true"></i>
+        <span title="Read-only: nothing you do here is saved or sent.@(Model == null ? "" : preview.Held ? " This is the image they have open." : " They have no image open; this is the one they would get next.")"><strong>Viewing @preview.Name's page</strong> · read-only@(Model == null ? "" : preview.Held ? " · their open image" : " · their next image")</span>
+        <a href="@preview.BackUrl">Exit preview</a>
+    </div>
+}
 
 @if (Model != null)
 {
@@ -68,7 +78,7 @@
                         </div>
                     </div>
                     </div>
-                    <partial name="_ImageSource" model="Model" />
+                    <partial name="~/Views/Home/_ImageSource.cshtml" model="Model" />
                 </div>
             </div>
         </div>
@@ -76,7 +86,7 @@
         <div class="right-column">
             <div class="metadata">
                 <div class="metadata-inner">
-                    <partial name="_MetadataCheck" model="Model" />
+                    <partial name="~/Views/Home/_MetadataCheck.cshtml" model="Model" />
                     @if (!string.IsNullOrWhiteSpace(Model.Sex) && Model.Sex != "u" && Model.Sex != "na")
                     {
                         <p><strong>Sex: </strong>@Model.Sex</p>
@@ -155,7 +165,7 @@
 }
 else
 {
-    <partial name="_SeriesEnd" />
+    <partial name="~/Views/Home/_SeriesEnd.cshtml" />
 }
 @section HeaderActions {
     @* Opens the Progress window (_ProgressDialog, progressPanel.js). M/N: images they completed out of those plus the ones still open to them (HomeController). *@
@@ -166,12 +176,21 @@ else
     <button id="end-button" type="button" class="header-logout"><i class="bi bi-box-arrow-right" aria-hidden="true"></i> Log Out</button>
 }
 
-<partial name="_Tutorial" />
-<partial name="_ProgressDialog" />
+<partial name="~/Views/Home/_Tutorial.cshtml" />
+<partial name="~/Views/Home/_ProgressDialog.cshtml" />
 
 <script nonce="@Context.Items[SecurityHeaders.NonceKey]">
     window.annotatedMedData = @Html.Raw(Json.Serialize(AnnotationImage.From(Model)));
+    @if (preview != null)
+    {
+        @:window.cliniMarkPreview = @Html.Raw(Json.Serialize(new { back = preview.BackUrl, annotations = preview.AnnotationsUrl, progress = preview.ProgressUrl }));
+    }
 </script>
+@if (preview != null)
+{
+    @* Before every other script, so no request of the page can save anything for the participant. *@
+    <script src="~/js/previewMode.js" asp-append-version="true"></script>
+}
 @* First, so it can report errors from every script after it. *@
 <script src="~/js/requestRetry.js" asp-append-version="true"></script>
 <script src="~/js/problemReport.js" asp-append-version="true"></script>

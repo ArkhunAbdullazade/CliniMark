@@ -18,6 +18,10 @@
 @section Actions {
     @if (!person.IsStudent)
     {
+        @* Their annotation page as they see it, read-only (Preview, previewMode.js); opens in a new tab. *@
+        <a class="btn btn-sm btn-outline-primary" asp-action="Preview" asp-route-id="@person.Id" target="_blank" rel="noopener">
+            <i class="bi bi-eye"></i> View their annotation page
+        </a>
         <a class="btn btn-sm btn-outline-secondary" asp-controller="Responses" asp-action="Index" asp-route-annotatorId="@person.Id">
             <i class="bi bi-card-checklist"></i> Their responses
         </a>

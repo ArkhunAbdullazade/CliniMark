@@ -107,6 +107,40 @@ public sealed class AnnotatorProgressTests
     }
 
     [Fact]
+    public async Task ThePreviewShowsTheImageTheyHoldOrWouldGetNextAndWritesNothing()
+    {
+        await using var db = await Fixture.CreateAsync();
+        var repository = new MedDataRepository(db.Context);
+        await db.DoneAsync(1);
+        // First's image order starts with spine MRIs in neurology. With nothing held, the preview shows image 6 (the only
+        // one) without locking it, rather than the lowest free image (2).
+        db.Context.ParticipantPriorities.Add(new ParticipantPriority { UserId = db.First.Id, Position = 1, Modality = "mri", Speciality = "neurology", BodyRegion = "spine", CreatedAt = Now });
+        await db.Context.SaveChangesAsync();
+        var (next, held) = await repository.PeekProfessionalImageAsync(db.First);
+        Assert.Equal((6, false), (next?.Id, held));
+        Assert.False(string.IsNullOrEmpty(next!.KeywordStates));
+        db.Context.ChangeTracker.Clear();
+        Assert.Null((await db.Context.MedDatas.AsNoTracking().SingleAsync(image => image.Id == 6)).LockedByUserId);
+        Assert.Null((await db.Context.MedDatas.AsNoTracking().SingleAsync(image => image.Id == 6)).KeywordStates);
+
+        // The real assignment gives them the same image.
+        var (assigned, _) = await repository.GetNthMedDataBySpecialityAndPositionAsync(db.First.Speciality, "professional", db.First.BodyRegion, db.First.ImageModality, db.First.Id);
+        Assert.Equal(6, assigned?.Id);
+
+        // Once they hold it, the preview shows that image and leaves its lock time alone.
+        db.Context.ChangeTracker.Clear();
+        var lockedAt = (await db.Context.MedDatas.AsNoTracking().SingleAsync(image => image.Id == 6)).LockedAt;
+        Assert.Equal((6, true), ((await repository.PeekProfessionalImageAsync(db.First)).Image?.Id, (await repository.PeekProfessionalImageAsync(db.First)).Held));
+        db.Context.ChangeTracker.Clear();
+        Assert.Equal(lockedAt, (await db.Context.MedDatas.AsNoTracking().SingleAsync(image => image.Id == 6)).LockedAt);
+
+        // Without a selection there is nothing to show.
+        db.Third.ImageModality = "";
+        db.Third.Speciality = "";
+        Assert.Equal((null, false), ((await repository.PeekProfessionalImageAsync(db.Third)).Image?.Id, (await repository.PeekProfessionalImageAsync(db.Third)).Held));
+    }
+
+    [Fact]
     public async Task UnknownPeopleGetNothingAndNoSelectionLeavesNothing()
     {
         await using var db = await Fixture.CreateAsync();

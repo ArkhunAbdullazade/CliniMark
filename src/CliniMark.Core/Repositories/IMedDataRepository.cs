@@ -32,6 +32,12 @@ public interface IMedDataRepository
     /// per image and term (the term in lower case).
     /// </summary>
     Task<(int Images, IReadOnlyList<(int ImageId, string Term)> OpenTerms)> RemainingForAsync(ImageSelectionFilters filters, string userId);
+
+    /// <summary>
+    /// For the study team's read-only preview of a specialist's annotation page: the image they hold now, or else the
+    /// image they would be given next (Held false). Writes nothing.
+    /// </summary>
+    Task<(MedData? Image, bool Held)> PeekProfessionalImageAsync(User user);
     Task<IReadOnlyList<(string Modality, int Available)>> CountAvailableByModalityAsync(ImageSelectionFilters filters, bool isStudent, string userId);
     Task<int> CountCompletedByAsync(User user, bool isStudent);
     Task AddProblemReportAsync(ProblemReport report);

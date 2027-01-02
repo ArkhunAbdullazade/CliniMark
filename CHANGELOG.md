@@ -4,6 +4,14 @@ What changed in CliniMark and why, newest first. Git holds every line of every c
 
 Database changes are in `src/CliniMark.Presentation/Migrations`, and each release that changes the database has a script in `deployment/`.
 
+## 2027-01-02 (later): view a participant's page, pastel Progress window, sky blue terms (test site first)
+
+At the study lead's request:
+
+- **View their annotation page** (admin participant page, opens in a new tab): a specialist's annotation page exactly as they see it, read-only. It shows the image they hold now, or else the one they would be given next, with their saved answers, their header Progress: M/N and their Progress window. Nothing is written: no lock is taken or refreshed, no time is recorded, and every save (answers, comments, label checks, skips, log out) is blocked with a note "Preview only: nothing is saved" (`previewMode.js`). The annotation endpoints refuse admins as well. No password is needed or seen: passwords are stored one-way and can't be read, and resetting them would lock participants out. A banner names whose page it is, with Exit preview. The image picking is shared with the real assignment (`MedDataRepository.NextFreeAsync`, `PeekProfessionalImageAsync`), so the preview shows what they would really get. The page's sub-views and tool icons now use full paths so it renders from the admin too.
+- **Terms still to answer** (and those answered Not visible or Uncertain) are sky blue text with no highlight; only the current term is highlighted (red).
+- **Progress window** in pastel warm colours: warm green for Clinician's Progress, warm blue for Overall Project Progress; the category list in the project block is blue too.
+
 ## 2027-01-02: Progress window for specialists (test site first)
 
 At the study lead's request:
